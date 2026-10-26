@@ -79,27 +79,12 @@ compose.desktop {
         //}
     }
 }
-// Compose's jpackage step does not compress the runtime image; relink it with zip compression (halves its size).
-val slimLinuxRuntime by tasks.registering(Exec::class) {
-    dependsOn("createDistributable")
-    val runtimeDir = layout.buildDirectory.dir("compose/binaries/main/app/CloudStream/lib/runtime").map { it.asFile }
-    notCompatibleWithConfigurationCache("replaces the runtime folder in place")
-    doFirst { runtimeDir.get().resolveSibling("runtime-slim").deleteRecursively() }
-    commandLine(jlinkArgs(File(localJdk, "jmods"), runtimeDir.get().resolveSibling("runtime-slim")))
-    doLast {
-        val old = runtimeDir.get()
-        val slim = old.resolveSibling("runtime-slim")
-        old.deleteRecursively()
-        slim.renameTo(old)
-    }
-}
-
 // Portable Linux build: the self-contained app folder (bundled Java runtime) as a tar.xz.
 // Uses the system tar so permissions (the launcher's execute bit) are preserved exactly.
 tasks.register<Exec>("packageLinuxTarball") {
     group = "distribution"
     description = "Packages the Linux app image as CloudStream-linux-x64.tar.xz"
-    dependsOn(slimLinuxRuntime)
+    dependsOn("createDistributable")
     val out = layout.buildDirectory.file("distributions/CloudStream-linux-x64.tar.xz")
     val src = layout.buildDirectory.dir("compose/binaries/main/app")
     environment("XZ_OPT", "-9e -T0")
