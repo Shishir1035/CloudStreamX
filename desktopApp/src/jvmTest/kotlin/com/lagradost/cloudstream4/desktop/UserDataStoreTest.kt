@@ -27,4 +27,27 @@ class UserDataStoreTest {
         assertEquals(listOf("a", "b"), h.map { it.card.name })
         assertEquals("e2", h.first().episodeName)
     }
+
+    @Test
+    fun bookmarkStatusAndProgress() {
+        val s = UserDataStore(File(createTempDirectory("ud").toFile(), "d.json"))
+        val c = card("a")
+        assertEquals(WatchStatus.None, s.read().statusOf(c))
+        assertEquals(WatchStatus.Watching, s.setStatus(c, WatchStatus.Watching).statusOf(c))
+        assertEquals(WatchStatus.Completed, s.setStatus(c, WatchStatus.Completed).statusOf(c))
+        assertEquals(1, s.read().bookmarks.size)
+        assertEquals(WatchStatus.None, s.setStatus(c, WatchStatus.None).statusOf(c))
+        val key = UserDataStore.progressKey(c, "ep1")
+        val p = s.saveProgress(key, 95_000, 100_000).progress.getValue(key)
+        assertEquals(true, p.watched)
+        assertEquals(0.95f, p.fraction)
+    }
+
+    @Test
+    fun searchHistoryDedupesAndCaps() {
+        val s = UserDataStore(File(createTempDirectory("ud").toFile(), "d.json"))
+        s.addSearch("a"); s.addSearch("b"); s.addSearch("A")
+        assertEquals(listOf("A", "b"), s.read().searchHistory)
+        assertEquals(listOf("A"), s.removeSearch("b").searchHistory)
+    }
 }
