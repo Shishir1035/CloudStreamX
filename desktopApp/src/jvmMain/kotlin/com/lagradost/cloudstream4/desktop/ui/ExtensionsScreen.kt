@@ -34,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val OFFICIAL_REPO = "https://raw.githubusercontent.com/recloudstream/extensions/refs/heads/master/repo.json"
+
 @Composable
 fun ExtensionsScreen(model: AppModel) {
     val ext = model.extensions
@@ -77,7 +79,12 @@ fun ExtensionsScreen(model: AppModel) {
         }
         busy?.let { item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp)); Text("  $it…") } } }
         item { Text("Repositories", style = MaterialTheme.typography.titleMedium) }
-        if (repos.isEmpty()) item { Text("None yet. The official list is at recloudstream.github.io/repos", style = MaterialTheme.typography.bodySmall) }
+        if (repos.isEmpty()) item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("None yet.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(enabled = busy == null, onClick = { run("Add official repository", reloadList = true) { ext.addRepository(OFFICIAL_REPO)?.let { "Added ${it.name}" } ?: "Could not reach the official repository" } }) { Text("Add official repository") }
+            }
+        }
         items(repos, key = { it.url }) { repo ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
