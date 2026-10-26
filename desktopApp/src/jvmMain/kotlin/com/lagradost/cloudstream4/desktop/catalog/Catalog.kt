@@ -1,3 +1,5 @@
+@file:OptIn(com.lagradost.cloudstream3.Prerelease::class)
+
 package com.lagradost.cloudstream4.desktop.catalog
 
 import com.lagradost.cloudstream3.APIHolder
@@ -12,6 +14,8 @@ import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
+import com.lagradost.cloudstream3.utils.CLEARKEY_DRM_UUID
+import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import java.util.Collections
 
@@ -63,8 +67,18 @@ object Catalog {
         )
     }
 
-    private fun playLink(l: ExtractorLink) =
-        PlayLink(l.source, l.name, l.url, l.referer, l.headers, l.quality, l.type.name)
+    private fun playLink(l: ExtractorLink): PlayLink {
+        val drm = l as? DrmExtractorLink
+        val clearKey = drm?.takeIf { it.uuid == CLEARKEY_DRM_UUID }?.key?.let(::base64UrlToHex)
+        val unsupported = if (drm != null && clearKey == null) "Widevine" else null
+        return PlayLink(l.source, l.name, l.url, l.referer, l.headers, l.quality, l.type.name, unsupported, clearKey)
+    }
+
+    /** ClearKey keys arrive as base64url (JWK "k"); ffmpeg wants hex. Hex input is passed through. */
+    internal fun base64UrlToHex(k: String): String? = runCatching {
+        if (k.length == 32 && k.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) k.lowercase()
+        else java.util.Base64.getUrlDecoder().decode(k.trimEnd('=')).joinToString("") { "%02x".format(it) }
+    }.getOrNull()
 
     private fun episode(e: Episode, dub: DubStatus? = null) =
         EpisodeItem(e.data, e.name, e.season, e.episode, e.posterUrl, e.description, e.runTime, dub?.takeIf { it != DubStatus.None }?.name, e.date, e.score?.toDouble(10))

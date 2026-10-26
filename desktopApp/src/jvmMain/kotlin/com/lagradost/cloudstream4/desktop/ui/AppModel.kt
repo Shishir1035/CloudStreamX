@@ -270,8 +270,11 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         }
     }
 
-    /** What is playing in the in-app player. */
-    class PlayerSession(val card: Card, val choice: LinkChoice, val link: PlayLink, val startSeconds: Long, val title: String, val key: String) {
+    /** What is playing in the in-app player. [fallbacks] are the other sources to try if this one fails. */
+    class PlayerSession(
+        val card: Card, val choice: LinkChoice, val link: PlayLink, val startSeconds: Long, val title: String, val key: String,
+        val fallbacks: List<PlayLink> = emptyList(),
+    ) {
         internal var started = false
     }
 
@@ -288,12 +291,16 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
             message = "Downloading ${choice.episode.name ?: card.name}"
             return
         }
+        if (link.unsupportedDrm != null) { message = "${link.source} is protected by ${link.unsupportedDrm} DRM, which the desktop player cannot play. Pick another source."; return }
         val title = listOfNotNull(card.name, choice.episode.name?.takeIf { it != card.name }).joinToString(" - ")
         val key = UserDataStore.progressKey(card, choice.episode.data)
         val resumeAt = user.progress[key]?.takeIf { !it.watched && it.positionMs > 10_000 }?.positionMs?.div(1000) ?: 0
         linkChoice = null
         user = userStore.recordWatched(card, choice.episode.name, choice.episode.data)
-        val session = PlayerSession(card, choice, link, resumeAt, title, key)
+        // Other sources of the same title, best first, in case this one cannot be played
+        val fallbacks = choice.links.links.filter { it !== link && it.unsupportedDrm == null }
+        val session = PlayerSession(card, choice, link, resumeAt, title, key, fallbacks)
+        message = "Starting ${link.name.ifBlank { link.source }}…"
         if (prefs[Settings.EmbeddedPlayer]) player = session else { session.started = true; launchPlayer(session, null) }
     }
 
@@ -310,19 +317,34 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
                         val now = System.currentTimeMillis()
                         if (state.durationMs > 0 && now - lastSaved > 5_000) { lastSaved = now; userStore.saveProgress(s.key, state.positionMs, state.durationMs) }
                     },
-                    onEnd = { end -> scope.launch(Dispatchers.IO) { finishPlayback(s, end) } },
+                    onEnd = { end, output -> scope.launch(Dispatchers.IO) { finishPlayback(s, end, output, windowId) } },
                 )
             }.onFailure { fail(it.message ?: "Could not start the player"); withContext(Dispatchers.Main) { player = null } }
         }
     }
 
-    private suspend fun finishPlayback(s: PlayerSession, end: PlaybackState) {
+    private suspend fun finishPlayback(s: PlayerSession, end: PlaybackState, output: List<String>, windowId: Long?) {
         active = null
+        val neverPlayed = end.durationMs <= 0 && end.positionMs <= 0
+        if (neverPlayed && player === s) {
+            // This source failed. Try the next one automatically, otherwise explain why.
+            val reason = MpvPlayer.failureReason(output)
+            System.err.println("ERROR playing ${s.link.source} (${s.link.type}) ${s.link.url.take(120)}: $reason")
+            val next = s.fallbacks.firstOrNull()
+            if (next != null) {
+                withContext(Dispatchers.Main) {
+                    message = "${s.link.source} failed ($reason). Trying ${next.name.ifBlank { next.source }}…"
+                    val retry = PlayerSession(s.card, s.choice, next, s.startSeconds, s.title, s.key, s.fallbacks.drop(1)).also { it.started = true }
+                    player = retry
+                    launchPlayer(retry, windowId)
+                }
+            } else withContext(Dispatchers.Main) { player = null; fullscreen = false; message = "Could not play this title: $reason" }
+            return
+        }
         val saved = if (end.durationMs > 0) userStore.saveProgress(s.key, end.positionMs, end.durationMs) else userStore.read()
         withContext(Dispatchers.Main) {
             user = saved
-            val stillOpen = player === s
-            if (stillOpen) { player = null; fullscreen = false }
+            if (player === s) { player = null; fullscreen = false }
             if (prefs[Settings.AutoplayNext] && saved.progress[s.key]?.watched == true) playNext(s.card, s.choice.episode)
         }
     }

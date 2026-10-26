@@ -46,11 +46,34 @@ class PluginDiagnose {
                         println("DIAG   load ok: ${d?.name} (${d?.type}, ${d?.episodes?.size} entries)")
                         val data = d?.episodes?.firstOrNull()?.data ?: return@onSuccess
                         runCatching { runBlocking { withTimeout(90_000) { com.lagradost.cloudstream4.desktop.catalog.Catalog.links(api, data) } } }
-                            .onSuccess { l -> println("DIAG   links: ${l.links.size} links, ${l.subtitles.size} subtitles; first=${l.links.firstOrNull()?.let { "${it.source} ${it.quality}p ${it.type} ${it.url.take(90)}" }}") }
+                            .onSuccess { l ->
+                                println("DIAG   links: ${l.links.size} links, ${l.subtitles.size} subtitles; first=${l.links.firstOrNull()?.let { "${it.source} ${it.quality}p ${it.type} ${it.url.take(90)}" }}")
+                                if (System.getenv("CS3_DIAG_PLAY") != null) l.links.take(2).forEach { link -> println("DIAG   play ${link.quality}p ${link.type}: ${tryMpv(link)}") }
+                            }
                             .onFailure { println("DIAG   links FAILED: ${stack(it)}") }
                     }
                     .onFailure { println("DIAG   load FAILED: ${stack(it)}") }
             }
         }
+    }
+
+    /** Plays 4 seconds headlessly with exactly the arguments the app would use; returns exit code and mpv's warnings. */
+    private fun tryMpv(link: com.lagradost.cloudstream4.desktop.catalog.PlayLink): String {
+        val mpv = com.lagradost.cloudstream4.desktop.player.MpvPlayer.findExecutable() ?: return "no mpv"
+        val args = listOf(mpv, "--vo=null", "--ao=null", "--length=4", "--msg-level=all=warn") +
+            com.lagradost.cloudstream4.desktop.player.MpvPlayer.arguments(link, emptyList(), "diag")
+        println("DIAG     headers=${link.headers.keys} referer=${link.referer}")
+        if (System.getenv("CS3_DIAG_DUMP") != null && !java.io.File(System.getenv("CS3_DIAG_DUMP")).exists()) { java.io.File(System.getenv("CS3_DIAG_DUMP")).writeText(link.url + "\n" + link.headers.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
+        runCatching {
+            val req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(link.url)).header("Range", "bytes=0-1")
+            link.headers.forEach { (k, v) -> runCatching { req.header(k, v) } }
+            if (link.referer.isNotBlank() && link.headers.keys.none { it.equals("referer", true) }) req.header("Referer", link.referer)
+            val res = java.net.http.HttpClient.newHttpClient().send(req.build(), java.net.http.HttpResponse.BodyHandlers.ofString())
+            println("DIAG     http ${res.statusCode()} type=${res.headers().firstValue("content-type").orElse("")} body=${res.body().take(120).replace("\n", " ")}")
+        }.onFailure { println("DIAG     http failed: $it") }
+        val proc = ProcessBuilder(args).redirectErrorStream(true).start()
+        val out = proc.inputStream.bufferedReader().readText()
+        proc.waitFor()
+        return "exit=${proc.exitValue()}\n" + out.lines().filter { Regex("ffmpeg|dash|demux|rror|ail|http|tls|open|stream", RegexOption.IGNORE_CASE).containsMatchIn(it) }.takeLast(6).joinToString("\n") { "DIAG       $it".take(260) }
     }
 }

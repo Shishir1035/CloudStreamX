@@ -67,6 +67,10 @@ data class PlayLink(
     val headers: Map<String, String>,
     val quality: Int,
     val type: String,
+    /** "Widevine" etc. when the stream is DRM-protected in a way mpv cannot play; null for clear or ClearKey streams. */
+    val unsupportedDrm: String? = null,
+    /** Hex AES key for ClearKey-encrypted (CENC) streams, which ffmpeg/mpv can decrypt. */
+    val clearKeyHex: String? = null,
 )
 
 data class SubtitleItem(val lang: String, val url: String, val headers: Map<String, String>?)
