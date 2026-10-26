@@ -1,0 +1,146 @@
+package com.lagradost.cloudstream4.desktop.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.lagradost.cloudstream3.CommonActivity
+import com.lagradost.cloudstream4.desktop.ExtensionManager
+import com.lagradost.cloudstream4.desktop.UserData
+import com.lagradost.cloudstream4.desktop.UserDataStore
+import com.lagradost.cloudstream4.desktop.catalog.Card
+import com.lagradost.cloudstream4.desktop.catalog.Catalog
+import com.lagradost.cloudstream4.desktop.catalog.Details
+import com.lagradost.cloudstream4.desktop.catalog.EpisodeItem
+import com.lagradost.cloudstream4.desktop.catalog.HomeRow
+import com.lagradost.cloudstream4.desktop.catalog.Links
+import com.lagradost.cloudstream4.desktop.catalog.PlayLink
+import com.lagradost.cloudstream4.desktop.player.MpvPlayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library"), Extensions("Extensions"), Settings("Settings") }
+
+data class SearchGroup(val provider: String, val cards: List<Card>)
+
+/** All UI state and actions in one place; screens only read fields and call functions (MVI-style single state holder). */
+class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), private val userStore: UserDataStore = UserDataStore()) {
+    var tab by mutableStateOf(Tab.Home)
+    var details by mutableStateOf<Details?>(null)
+    var detailsCard by mutableStateOf<Card?>(null)
+    var detailsLoading by mutableStateOf(false)
+    var user by mutableStateOf(userStore.read())
+    var message by mutableStateOf<String?>(null)
+    val providers = mutableStateListOf<String>()
+    var provider by mutableStateOf<String?>(null)
+
+    var homeRows by mutableStateOf<List<HomeRow>>(emptyList())
+    var homeLoading by mutableStateOf(false)
+
+    var query by mutableStateOf("")
+    var searchResults by mutableStateOf<List<SearchGroup>>(emptyList())
+    var searchPending by mutableStateOf(0)
+
+    var linkChoice by mutableStateOf<LinkChoice?>(null)
+    var linksLoading by mutableStateOf(false)
+
+    class LinkChoice(val episode: EpisodeItem, val links: Links)
+
+    init {
+        CommonActivity.toastListener = { message = it }
+        scope.launch(Dispatchers.IO) {
+            extensions.loadAll()
+            withContext(Dispatchers.Main) { refreshProviders(); provider = user.lastProvider?.takeIf { it in providers } ?: providers.firstOrNull(); loadHome() }
+        }
+    }
+
+    fun refreshProviders() { providers.clear(); providers += Catalog.providers().map { it.name } }
+
+    fun selectProvider(name: String) { provider = name; user = userStore.setLastProvider(name); loadHome() }
+
+    fun loadHome() {
+        val api = provider?.let(Catalog::provider) ?: run { homeRows = emptyList(); return }
+        homeLoading = true
+        scope.launch(Dispatchers.IO) {
+            val rows = runCatching { Catalog.home(api) }.getOrElse { fail("${api.name}: ${it.message}"); emptyList() }
+            withContext(Dispatchers.Main) { homeRows = rows; homeLoading = false }
+        }
+    }
+
+    /** Searches every installed provider in parallel; results appear per provider as each answers. */
+    fun search() {
+        val q = query.trim().takeIf { it.isNotEmpty() } ?: return
+        searchResults = emptyList()
+        val apis = Catalog.providers()
+        searchPending = apis.size
+        scope.launch {
+            apis.map { api ->
+                async(Dispatchers.IO) {
+                    val cards = withTimeoutOrNull(25_000) { runCatching { Catalog.search(api, q) }.getOrDefault(emptyList()) }.orEmpty()
+                    withContext(Dispatchers.Main) {
+                        if (query.trim() == q) {
+                            if (cards.isNotEmpty()) searchResults = searchResults + SearchGroup(api.name, cards)
+                            searchPending--
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    fun open(card: Card) {
+        detailsCard = card; details = null; detailsLoading = true
+        val api = Catalog.provider(card.apiName) ?: run { fail("Provider ${card.apiName} is not installed"); detailsLoading = false; return }
+        scope.launch(Dispatchers.IO) {
+            val d = runCatching { Catalog.details(api, card.url) }.getOrElse { fail("Failed to load: ${it.message}"); null }
+            withContext(Dispatchers.Main) { details = d; detailsLoading = false; if (d == null && message == null) message = "Nothing found for ${card.name}" }
+        }
+    }
+
+    fun closeDetails() { details = null; detailsCard = null; linkChoice = null }
+
+    fun toggleFavorite(card: Card) { user = userStore.toggleFavorite(card) }
+
+    fun isFavorite(card: Card) = user.favorites.any { it.url == card.url && it.apiName == card.apiName }
+
+    fun play(episode: EpisodeItem) {
+        val card = detailsCard ?: return
+        val api = Catalog.provider(card.apiName) ?: return
+        linksLoading = true
+        scope.launch(Dispatchers.IO) {
+            val links = runCatching { Catalog.links(api, episode.data) }.getOrElse { fail("Link lookup failed: ${it.message}"); null }
+            withContext(Dispatchers.Main) {
+                linksLoading = false
+                when {
+                    links == null -> Unit
+                    links.links.isEmpty() -> message = "No playable links found"
+                    else -> linkChoice = LinkChoice(episode, links)
+                }
+            }
+        }
+    }
+
+    fun start(choice: LinkChoice, link: PlayLink) {
+        val card = detailsCard ?: return
+        val title = listOfNotNull(card.name, choice.episode.name?.takeIf { it != card.name }).joinToString(" - ")
+        linkChoice = null
+        scope.launch(Dispatchers.IO) {
+            runCatching { MpvPlayer.play(link, choice.links.subtitles, title) }
+                .onSuccess { user = userStore.recordWatched(card, choice.episode.name, choice.episode.data) }
+                .onFailure { fail(it.message ?: "Could not start the player") }
+        }
+    }
+
+    fun clearHistory() { user = userStore.clearHistory() }
+
+    fun setTheme(name: String) { user = userStore.setTheme(name) }
+
+    fun dismissMessage() { message = null }
+
+    private fun fail(text: String) { scope.launch(Dispatchers.Main) { message = text } }
+}
