@@ -141,12 +141,17 @@ val jlinkWindowsRuntime by tasks.registering(Exec::class) {
     notCompatibleWithConfigurationCache("jlink output must not exist beforehand")
     doFirst { out.get().deleteRecursively() }
     commandLine(jlinkArgs(jmods.get(), out.get()))
+    // jlink writes read-only files, which would block re-staging and cleaning
+    doLast { out.get().walkTopDown().forEach { it.setWritable(true) } }
 }
 
 val stageWindowsApp by tasks.registering(Sync::class) {
     dependsOn(jlinkWindowsRuntime, "jvmJar")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     into(winBuildDir.map { it.dir("CloudStream") })
+    val stageDir = winBuildDir.map { it.dir("CloudStream").asFile }
+    // Files staged by an earlier run may be read-only
+    doFirst { stageDir.get().walkTopDown().forEach { it.setWritable(true) } }
     val runtime = kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles
     val skikoWindows = provider {
         val version = runtime.files.first { it.name.startsWith("skiko-awt-runtime-linux-x64") }.name
