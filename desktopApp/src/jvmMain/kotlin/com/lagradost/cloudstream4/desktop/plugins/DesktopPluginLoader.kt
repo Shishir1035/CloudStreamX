@@ -1,15 +1,19 @@
 package com.lagradost.cloudstream4.desktop.plugins
 
+import android.content.Context
 import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.plugins.BasePlugin
+import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.utils.extractorApis
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
+import com.lagradost.cloudstream4.desktop.compat.DesktopContext
 import java.io.File
 import java.net.URLClassLoader
 import java.util.zip.ZipFile
 
 /** Desktop counterpart of the Android PluginManager.loadPlugin: .cs3 -> jar -> classloader -> BasePlugin.load(). */
-class DesktopPluginLoader(private val cacheDir: File) {
+class DesktopPluginLoader(private val cacheDir: File, private val context: Context = DesktopContext()) {
     class Loaded(val manifest: BasePlugin.Manifest, val plugin: BasePlugin, val loader: URLClassLoader)
 
     private val loaded = HashMap<String, Loaded>()
@@ -21,7 +25,8 @@ class DesktopPluginLoader(private val cacheDir: File) {
         val loader = URLClassLoader(arrayOf(DexConverter.toJar(cs3, cacheDir).toURI().toURL()), javaClass.classLoader)
         val plugin = loader.loadClass(className).getDeclaredConstructor().newInstance() as BasePlugin
         plugin.filename = cs3.absolutePath
-        plugin.load()
+        CloudStreamApp.context = context
+        if (plugin is Plugin) plugin.load(context) else plugin.load()
         Loaded(manifest, plugin, loader)
     }
 
