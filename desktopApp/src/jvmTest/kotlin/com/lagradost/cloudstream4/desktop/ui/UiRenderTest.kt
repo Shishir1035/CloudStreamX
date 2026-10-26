@@ -40,4 +40,28 @@ class UiRenderTest {
             scene.close()
         }
     }
+
+    @Test
+    fun homeWithContentRenders() {
+        val dir = createTempDirectory("ui").toFile()
+        val model = AppModel(
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            ExtensionManager(File(dir, "cfg"), File(dir, "plugins"), File(dir, "cache")),
+            UserDataStore(File(dir, "user.json")),
+            autoLoad = false,
+        )
+        DemoData.populate(model)
+        val shots = System.getenv("UI_SHOTS")?.let(::File)?.also { it.mkdirs() }
+        val scene = ImageComposeScene(1280, 800, Density(1f)) { App(model) }
+        try {
+            var image = scene.render(0)
+            // Give the poster downloads time to land between frames
+            repeat(12) { Thread.sleep(400); image = scene.render((it + 1) * 400_000_000L) }
+            val png = image.encodeToData(EncodedImageFormat.PNG)!!.bytes
+            assertTrue(png.size > 20_000, "home with content rendered too little")
+            shots?.let { File(it, "HomeContent.png").writeBytes(png) }
+        } finally {
+            scene.close()
+        }
+    }
 }

@@ -2,12 +2,14 @@ package com.lagradost.cloudstream4.desktop.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream4.desktop.ExtensionManager
 import com.lagradost.cloudstream4.desktop.UserData
 import com.lagradost.cloudstream4.desktop.UserDataStore
+import com.lagradost.cloudstream4.desktop.WatchStatus
 import com.lagradost.cloudstream4.desktop.catalog.Card
 import com.lagradost.cloudstream4.desktop.catalog.Catalog
 import com.lagradost.cloudstream4.desktop.catalog.Details
@@ -31,7 +33,7 @@ enum class SettingsPage(val label: String) { Extensions("Extensions"), General("
 data class SearchGroup(val provider: String, val cards: List<Card>)
 
 /** All UI state and actions in one place; screens only read fields and call functions (MVI-style single state holder). */
-class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), private val userStore: UserDataStore = UserDataStore()) {
+class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), val userStore: UserDataStore = UserDataStore(), autoLoad: Boolean = true) {
     var tab by mutableStateOf(Tab.Home)
     var settingsPage by mutableStateOf<SettingsPage?>(null)
     var details by mutableStateOf<Details?>(null)
@@ -49,6 +51,11 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     var searchResults by mutableStateOf<List<SearchGroup>>(emptyList())
     var searchPending by mutableStateOf(0)
 
+    /** Details fetched for hero banner items, keyed by provider+url, so the banner can show backdrop and plot. */
+    val heroDetails = mutableStateMapOf<String, Details>()
+    var heroIndex by mutableStateOf(0)
+    var bookmarkFilter by mutableStateOf(WatchStatus.Watching)
+
     var linkChoice by mutableStateOf<LinkChoice?>(null)
     var linksLoading by mutableStateOf(false)
 
@@ -56,7 +63,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
 
     init {
         CommonActivity.toastListener = { message = it }
-        scope.launch(Dispatchers.IO) {
+        if (autoLoad) scope.launch(Dispatchers.IO) {
             extensions.loadAll()
             withContext(Dispatchers.Main) { refreshProviders(); provider = user.lastProvider?.takeIf { it in providers } ?: providers.firstOrNull(); loadHome() }
         }
@@ -66,12 +73,30 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
 
     fun selectProvider(name: String) { provider = name; user = userStore.setLastProvider(name); loadHome() }
 
+    /** Banner items: the first posters of the provider's first non-empty section. */
+    val heroCards: List<Card> get() = homeRows.firstOrNull { it.cards.size >= 3 }?.cards?.filter { it.posterUrl != null }?.take(8).orEmpty()
+
+    fun heroKey(card: Card) = card.apiName + card.url
+
+    fun loadHeroDetails(card: Card) {
+        if (heroKey(card) in heroDetails) return
+        val api = Catalog.provider(card.apiName) ?: return
+        scope.launch(Dispatchers.IO) {
+            val d = runCatching { Catalog.details(api, card.url) }.getOrNull() ?: return@launch
+            withContext(Dispatchers.Main) { heroDetails[heroKey(card)] = d }
+        }
+    }
+
+    fun setStatus(card: Card, status: WatchStatus) { user = userStore.setStatus(card, status) }
+
+    fun statusOf(card: Card) = user.statusOf(card)
+
     fun loadHome() {
         val api = provider?.let(Catalog::provider) ?: run { homeRows = emptyList(); return }
         homeLoading = true
         scope.launch(Dispatchers.IO) {
             val rows = runCatching { Catalog.home(api) }.getOrElse { fail("${api.name}: ${it.message}"); emptyList() }
-            withContext(Dispatchers.Main) { homeRows = rows; homeLoading = false }
+            withContext(Dispatchers.Main) { homeRows = rows; homeLoading = false; heroIndex = 0 }
         }
     }
 
