@@ -45,8 +45,13 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "CloudStream"
             packageVersion = "1.0.0"
-            // Plugins are arbitrary third-party code that may need any JDK module, so ship the full runtime
-            includeAllModules = true
+            // Trimmed runtime: what the app, Compose and typical plugins (http, json, crypto, xml, sql) use.
+            // Dropping the rest (compiler, jfr, jdeps, locale data...) roughly halves the download.
+            modules(
+                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "java.prefs",
+                "java.security.jgss", "java.security.sasl", "java.sql", "java.xml", "java.xml.crypto", "java.scripting",
+                "jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.zipfs", "jdk.charsets", "jdk.naming.dns", "jdk.net",
+            )
 
             val iconsRoot = project.file("src/desktop-icons")
             macOS {
@@ -72,20 +77,18 @@ compose.desktop {
         //}
     }
 }
-// Portable Linux build: the self-contained app folder (bundled Java runtime) as a tar.gz
-tasks.register<Tar>("packageLinuxTarball") {
+// Portable Linux build: the self-contained app folder (bundled Java runtime) as a tar.xz.
+// Uses the system tar so permissions (the launcher's execute bit) are preserved exactly.
+tasks.register<Exec>("packageLinuxTarball") {
     group = "distribution"
-    description = "Packages the Linux app image as CloudStream-linux-x64.tar.gz"
+    description = "Packages the Linux app image as CloudStream-linux-x64.tar.xz"
     val image = tasks.named("createDistributable")
     dependsOn(image)
-    from(layout.buildDirectory.dir("compose/binaries/main/app"))
-    // The archive otherwise drops the execute bit, leaving a launcher that cannot start
-    filesMatching(listOf("**/bin/*", "**/lib/runtime/lib/jexec", "**/lib/runtime/lib/jspawnhelper")) {
-        permissions { unix("rwxr-xr-x") }
-    }
-    compression = Compression.GZIP
-    archiveFileName.set("CloudStream-linux-x64.tar.gz")
-    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    val out = layout.buildDirectory.file("distributions/CloudStream-linux-x64.tar.xz")
+    val src = layout.buildDirectory.dir("compose/binaries/main/app")
+    environment("XZ_OPT", "-9e -T0")
+    doFirst { out.get().asFile.parentFile.mkdirs() }
+    commandLine("tar", "-C", src.get().asFile.absolutePath, "-cJf", out.get().asFile.absolutePath, "CloudStream")
 }
 
 // ---- Windows build, cross-assembled on Linux ----
