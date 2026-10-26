@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.rememberWindowState
 import com.lagradost.cloudstream4.desktop.ui.App
 import com.lagradost.cloudstream4.desktop.ui.AppModel
@@ -15,13 +16,16 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 fun main() = application {
+    val windowState = rememberWindowState(size = DpSize(1280.dp, 800.dp))
     Window(
         onCloseRequest = ::exitApplication,
         title = stringResource(Res.string.app_name),
         icon = painterResource(Res.drawable.default_icon),
-        state = rememberWindowState(size = DpSize(1280.dp, 800.dp)),
+        state = windowState,
     ) {
         val scope = rememberCoroutineScope()
-        App(androidx.compose.runtime.remember { AppModel(scope) })
+        val model = androidx.compose.runtime.remember { AppModel(scope) }
+        androidx.compose.runtime.LaunchedEffect(model.fullscreen) { windowState.placement = if (model.fullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating }
+        App(model)
     }
 }

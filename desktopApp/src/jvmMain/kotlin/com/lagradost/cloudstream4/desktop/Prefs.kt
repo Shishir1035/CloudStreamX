@@ -70,6 +70,8 @@ object Settings {
     val SubtitleSize = PrefKey("sub_size", 55)
     val VolumeNormalize = PrefKey("compressor", false)
     val Fullscreen = PrefKey("start_fullscreen", false)
+    /** Play inside the app window instead of opening mpv separately. */
+    val EmbeddedPlayer = PrefKey("embedded_player", true)
     val ExtraMpvArgs = PrefKey("mpv_args", "")
     val PreferredQuality = PrefKey("preferred_quality", 0)
 

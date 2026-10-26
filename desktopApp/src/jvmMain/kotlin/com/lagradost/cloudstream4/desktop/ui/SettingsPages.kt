@@ -53,6 +53,7 @@ fun PlayerSettings(model: AppModel) {
     val mpv = MpvPlayer.findExecutable()
     SettingsGroup("Player") {
         InfoSetting(mpv?.let { "Using mpv: $it" } ?: "mpv was not found. Install it (Linux: your package manager, Windows: mpv.io) so videos can play.")
+        SwitchSetting(p, Settings.EmbeddedPlayer, "Play inside the app", "Show video in the app window; turn off to open mpv in its own window")
         SwitchSetting(p, Settings.AutoplayNext, "Autoplay next episode", "Start the next episode when one finishes")
         SwitchSetting(p, Settings.StartPaused, "Start paused")
         SwitchSetting(p, Settings.Fullscreen, "Start in fullscreen")

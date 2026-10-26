@@ -33,6 +33,8 @@ kotlin {
             implementation(project(":library"))
             // Converts plugin classes.dex to a JVM jar so .cs3 plugins can run off-Android
             implementation("de.femtopedia.dex2jar:dex-translator:2.4.38")
+            // Native window handle of the video surface, so mpv can render inside the app window
+            implementation("net.java.dev.jna:jna:5.14.0")
         }
         jvmTest.dependencies {
             implementation(libs.kotlin.test)

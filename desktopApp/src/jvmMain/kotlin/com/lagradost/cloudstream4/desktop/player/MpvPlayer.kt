@@ -59,6 +59,27 @@ object MpvPlayer {
         return MpvIpc.track(process, pipe, onProgress)
     }
 
+    /** A running playback: stop it, or wait for its final state. */
+    class Session internal constructor(private val process: Process) {
+        fun stop() { process.destroy() }
+        val isAlive: Boolean get() = process.isAlive
+    }
+
+    /**
+     * Starts playback without blocking. With [windowId] mpv draws inside that native window (embedded player),
+     * otherwise it opens its own. [onEnd] receives the final position/duration after mpv exits.
+     */
+    fun startSession(
+        link: PlayLink, subtitles: List<SubtitleItem>, title: String, startSeconds: Long = 0, windowId: Long? = null, bundledDir: File? = null,
+        onProgress: (PlaybackState) -> Unit, onEnd: (PlaybackState) -> Unit,
+    ): Session {
+        val pipe = MpvIpc.newPipePath()
+        val embed = windowId?.let { listOf("--wid=$it") }.orEmpty()
+        val process = start(embed + arguments(link, subtitles, title, startSeconds), pipe, bundledDir)
+        Thread({ onEnd(MpvIpc.track(process, pipe, onProgress)) }, "mpv-session").apply { isDaemon = true; start() }
+        return Session(process)
+    }
+
     private fun start(args: List<String>, ipcPath: String?, bundledDir: File?): Process {
         val mpv = findExecutable(bundledDir) ?: error("mpv not found. Install mpv (https://mpv.io) and make sure it is on PATH.")
         val ipc = ipcPath?.let { listOf("--input-ipc-server=$it") }.orEmpty()

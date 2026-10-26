@@ -36,6 +36,8 @@ fun App(model: AppModel) {
         LaunchedEffect(model.message) { model.message?.let { snackbar.showSnackbar(it); model.dismissMessage() } }
         SetupWizard(model)
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->
+            val playing = model.player
+            if (playing != null) { PlayerScreen(model, playing); return@Scaffold }
             Row(Modifier.fillMaxSize().padding(padding)) {
                 NavigationRail(Modifier.fillMaxHeight().width(88.dp), containerColor = MaterialTheme.colorScheme.surface) {
                     Spacer(Modifier.height(8.dp))

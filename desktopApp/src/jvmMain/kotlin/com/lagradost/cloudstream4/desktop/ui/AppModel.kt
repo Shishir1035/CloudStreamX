@@ -28,6 +28,7 @@ import com.lagradost.cloudstream4.desktop.catalog.PlayLink
 import com.lagradost.cloudstream4.desktop.player.MpvOptions
 import com.lagradost.cloudstream4.desktop.repo.Http
 import com.lagradost.cloudstream4.desktop.player.MpvPlayer
+import com.lagradost.cloudstream4.desktop.player.PlaybackState
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -223,7 +224,16 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         }
     }
 
-    /** Plays [link] in mpv, resuming where the user left off and saving progress while it plays. */
+    /** What is playing in the in-app player. */
+    class PlayerSession(val card: Card, val choice: LinkChoice, val link: PlayLink, val startSeconds: Long, val title: String, val key: String) {
+        internal var started = false
+    }
+
+    var player by mutableStateOf<PlayerSession?>(null)
+    var fullscreen by mutableStateOf(false)
+    private var active: MpvPlayer.Session? = null
+
+    /** Plays [link], resuming where the user left off and saving progress while it plays. */
     fun start(choice: LinkChoice, link: PlayLink) {
         val card = detailsCard ?: return
         if (choice.forDownload) {
@@ -237,22 +247,42 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         val resumeAt = user.progress[key]?.takeIf { !it.watched && it.positionMs > 10_000 }?.positionMs?.div(1000) ?: 0
         linkChoice = null
         user = userStore.recordWatched(card, choice.episode.name, choice.episode.data)
+        val session = PlayerSession(card, choice, link, resumeAt, title, key)
+        if (prefs[Settings.EmbeddedPlayer]) player = session else { session.started = true; launchPlayer(session, null) }
+    }
+
+    /** Called by the player screen once its video surface exists. */
+    fun attachPlayer(windowId: Long) { player?.takeIf { !it.started }?.let { it.started = true; launchPlayer(it, windowId) } }
+
+    private fun launchPlayer(s: PlayerSession, windowId: Long?) {
         scope.launch(Dispatchers.IO) {
-            var lastSaved = 0L
             MpvPlayer.extraArguments = MpvOptions.fromPrefs(prefs)
+            var lastSaved = 0L
             runCatching {
-                val end = MpvPlayer.playTracked(link, choice.links.subtitles, title, resumeAt) { state ->
-                    val now = System.currentTimeMillis()
-                    if (state.durationMs > 0 && now - lastSaved > 5_000) { lastSaved = now; userStore.saveProgress(key, state.positionMs, state.durationMs) }
-                }
-                if (end.durationMs > 0) {
-                    val saved = userStore.saveProgress(key, end.positionMs, end.durationMs)
-                    withContext(Dispatchers.Main) { user = saved }
-                    if (prefs[Settings.AutoplayNext] && saved.progress.getValue(key).watched) withContext(Dispatchers.Main) { playNext(card, choice.episode) }
-                }
-            }.onFailure { fail(it.message ?: "Could not start the player") }
+                active = MpvPlayer.startSession(s.link, s.choice.links.subtitles, s.title, s.startSeconds, windowId,
+                    onProgress = { state ->
+                        val now = System.currentTimeMillis()
+                        if (state.durationMs > 0 && now - lastSaved > 5_000) { lastSaved = now; userStore.saveProgress(s.key, state.positionMs, state.durationMs) }
+                    },
+                    onEnd = { end -> scope.launch(Dispatchers.IO) { finishPlayback(s, end) } },
+                )
+            }.onFailure { fail(it.message ?: "Could not start the player"); withContext(Dispatchers.Main) { player = null } }
         }
     }
+
+    private suspend fun finishPlayback(s: PlayerSession, end: PlaybackState) {
+        active = null
+        val saved = if (end.durationMs > 0) userStore.saveProgress(s.key, end.positionMs, end.durationMs) else userStore.read()
+        withContext(Dispatchers.Main) {
+            user = saved
+            val stillOpen = player === s
+            if (stillOpen) { player = null; fullscreen = false }
+            if (prefs[Settings.AutoplayNext] && saved.progress[s.key]?.watched == true) playNext(s.card, s.choice.episode)
+        }
+    }
+
+    /** Leaves the in-app player; progress is saved when mpv exits. */
+    fun stopPlayer() { active?.stop(); if (active == null) { player = null; fullscreen = false } }
 
     /** Starts the episode after [current] straight away, using the best source for the preferred quality. */
     private fun playNext(card: Card, current: EpisodeItem) {
