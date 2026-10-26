@@ -143,7 +143,30 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
 
     fun toggleFavorite(card: Card) { user = userStore.toggleFavorite(card) }
 
-    fun isFavorite(card: Card) = user.favorites.any { it.url == card.url && it.apiName == card.apiName }
+    fun isFavorite(card: Card) = user.isFavorite(card)
+
+    /** Progress for one episode of the open title, or null if never started. */
+    fun progressOf(card: Card, episode: EpisodeItem) = user.progress[UserDataStore.progressKey(card, episode.data)]
+
+    /** The episode to resume: the last one watched for this title, else the first. */
+    fun resumeEpisode(card: Card, episodes: List<EpisodeItem>): EpisodeItem? {
+        val last = user.history.firstOrNull { it.card.url == card.url && it.card.apiName == card.apiName }
+        val current = last?.let { l -> episodes.firstOrNull { it.data == l.episodeData } }
+        if (current != null && progressOf(card, current)?.watched == true) return episodes.getOrNull(episodes.indexOf(current) + 1) ?: current
+        return current ?: episodes.firstOrNull()
+    }
+
+    /** Copies the title's page url to the clipboard. */
+    fun share(card: Card) {
+        runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(card.url), null) }
+        message = "Link copied"
+    }
+
+    fun playTrailer(url: String) {
+        scope.launch(Dispatchers.IO) {
+            runCatching { MpvPlayer.playUrl(url, "Trailer") }.onFailure { fail(it.message ?: "Could not play the trailer") }
+        }
+    }
 
     fun play(episode: EpisodeItem) {
         val card = detailsCard ?: return
