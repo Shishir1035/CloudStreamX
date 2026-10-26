@@ -64,4 +64,44 @@ class UiRenderTest {
             scene.close()
         }
     }
+
+    private fun demoModel(): AppModel {
+        val dir = createTempDirectory("ui").toFile()
+        return AppModel(
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            ExtensionManager(File(dir, "cfg"), File(dir, "plugins"), File(dir, "cache")),
+            UserDataStore(File(dir, "user.json")),
+            autoLoad = false,
+        ).also { DemoData.populate(it) }
+    }
+
+    private fun shot(model: AppModel, name: String, settleMs: Long = 4000) {
+        val shots = System.getenv("UI_SHOTS")?.let(::File)?.also { it.mkdirs() }
+        val scene = ImageComposeScene(1280, 800, Density(1f)) { App(model) }
+        try {
+            var image = scene.render(0)
+            repeat((settleMs / 400).toInt()) { Thread.sleep(400); image = scene.render((it + 1) * 400_000_000L) }
+            val png = image.encodeToData(EncodedImageFormat.PNG)!!.bytes
+            assertTrue(png.size > 10_000, "$name rendered too little")
+            shots?.let { File(it, "$name.png").writeBytes(png) }
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun searchAndLibraryAndDetailsRender() {
+        val m = demoModel()
+        m.tab = Tab.Search; m.query = "night"; m.searchedQuery = "night"; m.searchResults = DemoData.cards()
+        shot(m, "SearchResults")
+        m.tab = Tab.Library; m.bookmarkFilter = com.lagradost.cloudstream4.desktop.WatchStatus.Watching
+        shot(m, "LibraryScreen")
+        val card = DemoData.cards().first()
+        m.detailsCard = card
+        m.details = m.heroDetails[m.heroKey(m.heroCards.first())]!!.copy(
+            isSingle = false,
+            episodes = (1..6).map { com.lagradost.cloudstream4.desktop.catalog.EpisodeItem("e$it", "Episode title $it", 1, it, null, "A short synopsis of what happens in this episode of the show.", 24) },
+        )
+        shot(m, "DetailsScreen")
+    }
 }

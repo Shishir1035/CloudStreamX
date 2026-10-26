@@ -185,14 +185,26 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         }
     }
 
+    /** Plays [link] in mpv, resuming where the user left off and saving progress while it plays. */
     fun start(choice: LinkChoice, link: PlayLink) {
         val card = detailsCard ?: return
         val title = listOfNotNull(card.name, choice.episode.name?.takeIf { it != card.name }).joinToString(" - ")
+        val key = UserDataStore.progressKey(card, choice.episode.data)
+        val resumeAt = user.progress[key]?.takeIf { !it.watched && it.positionMs > 10_000 }?.positionMs?.div(1000) ?: 0
         linkChoice = null
+        user = userStore.recordWatched(card, choice.episode.name, choice.episode.data)
         scope.launch(Dispatchers.IO) {
-            runCatching { MpvPlayer.play(link, choice.links.subtitles, title) }
-                .onSuccess { user = userStore.recordWatched(card, choice.episode.name, choice.episode.data) }
-                .onFailure { fail(it.message ?: "Could not start the player") }
+            var lastSaved = 0L
+            runCatching {
+                val end = MpvPlayer.playTracked(link, choice.links.subtitles, title, resumeAt) { state ->
+                    val now = System.currentTimeMillis()
+                    if (state.durationMs > 0 && now - lastSaved > 5_000) { lastSaved = now; userStore.saveProgress(key, state.positionMs, state.durationMs) }
+                }
+                if (end.durationMs > 0) {
+                    val saved = userStore.saveProgress(key, end.positionMs, end.durationMs)
+                    withContext(Dispatchers.Main) { user = saved }
+                }
+            }.onFailure { fail(it.message ?: "Could not start the player") }
         }
     }
 

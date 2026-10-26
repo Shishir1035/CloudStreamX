@@ -1,0 +1,90 @@
+package com.lagradost.cloudstream4.desktop.player
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.io.RandomAccessFile
+import java.net.StandardProtocolFamily
+import java.net.UnixDomainSocketAddress
+import java.nio.channels.Channels
+import java.nio.channels.SocketChannel
+
+/** Playback position reported by mpv, in milliseconds. */
+data class PlaybackState(val positionMs: Long, val durationMs: Long)
+
+/**
+ * Listens to a running mpv over its JSON IPC (unix socket on Linux/macOS, named pipe on Windows) and reports
+ * position/duration so the app can save resume points. Runs on its own thread; stops when mpv exits.
+ */
+class MpvIpc private constructor(private val pipePath: String) {
+    @Volatile private var position = 0.0
+    @Volatile private var duration = 0.0
+
+    fun state() = PlaybackState((position * 1000).toLong(), (duration * 1000).toLong())
+
+    /** Blocks until mpv closes the connection; [onUpdate] fires at most about once a second. */
+    private fun listen(process: Process, onUpdate: (PlaybackState) -> Unit) {
+        val conn = connect(process) ?: return
+        val (input, output) = conn
+        try {
+            fun observe(id: Int, property: String) = output.write("""{"command":["observe_property",$id,"$property"]}""".plus("\n").toByteArray())
+            observe(1, "time-pos")
+            observe(2, "duration")
+            output.flush()
+            var last = 0L
+            input.bufferedReader().forEachLine { line ->
+                val obj = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return@forEachLine
+                if (obj["event"]?.jsonPrimitive?.contentOrNull != "property-change") return@forEachLine
+                val value = obj["data"]?.jsonPrimitive?.doubleOrNull ?: return@forEachLine
+                when (obj["name"]?.jsonPrimitive?.contentOrNull) {
+                    "time-pos" -> position = value
+                    "duration" -> duration = value
+                }
+                val now = System.currentTimeMillis()
+                if (now - last >= 1000) { last = now; onUpdate(state()) }
+            }
+        } catch (_: Exception) {
+            // mpv closed the pipe; the last known state is still in this object
+        }
+    }
+
+    private fun connect(process: Process): Pair<java.io.InputStream, java.io.OutputStream>? {
+        repeat(100) { // mpv creates the socket a moment after it starts
+            if (!process.isAlive) return null
+            runCatching {
+                if (System.getProperty("os.name").startsWith("Windows")) {
+                    val pipe = RandomAccessFile(pipePath, "rw")
+                    return java.io.FileInputStream(pipe.fd) to java.io.FileOutputStream(pipe.fd)
+                }
+                if (File(pipePath).exists()) {
+                    val ch = SocketChannel.open(StandardProtocolFamily.UNIX).also { it.connect(UnixDomainSocketAddress.of(pipePath)) }
+                    return Channels.newInputStream(ch) to Channels.newOutputStream(ch)
+                }
+            }
+            Thread.sleep(100)
+        }
+        return null
+    }
+
+    companion object {
+        fun newPipePath(): String {
+            val id = "cloudstream-mpv-${ProcessHandle.current().pid()}-${System.nanoTime()}"
+            return if (System.getProperty("os.name").startsWith("Windows")) "\\\\.\\pipe\\$id" else File(System.getProperty("java.io.tmpdir"), "$id.sock").path
+        }
+
+        /**
+         * Attaches to [process] (started with `--input-ipc-server=[pipePath]`) and returns the final playback state
+         * once mpv exits. [onUpdate] receives periodic updates while playing.
+         */
+        fun track(process: Process, pipePath: String, onUpdate: (PlaybackState) -> Unit): PlaybackState {
+            val ipc = MpvIpc(pipePath)
+            ipc.listen(process, onUpdate)
+            process.waitFor()
+            if (!pipePath.startsWith("\\\\")) File(pipePath).delete()
+            return ipc.state()
+        }
+    }
+}

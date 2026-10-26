@@ -6,6 +6,9 @@ import java.io.File
 
 /** Plays a link by launching mpv, forwarding the referer/headers the provider requires. */
 object MpvPlayer {
+    /** Extra mpv options applied to every playback (user setting; tests use it to run without a window). */
+    @Volatile var extraArguments: List<String> = emptyList()
+
     /** Finds mpv: an app-bundled copy first (Windows installs), then PATH. */
     fun findExecutable(bundledDir: File? = null): String? {
         val exe = if (System.getProperty("os.name").startsWith("Windows")) "mpv.exe" else "mpv"
@@ -40,8 +43,25 @@ object MpvPlayer {
     }
 
     /** Starts mpv and returns the process, or throws if mpv is not installed. */
-    fun play(link: PlayLink, subtitles: List<SubtitleItem>, title: String, startSeconds: Long = 0, bundledDir: File? = null): Process {
+    fun play(link: PlayLink, subtitles: List<SubtitleItem>, title: String, startSeconds: Long = 0, bundledDir: File? = null): Process =
+        start(arguments(link, subtitles, title, startSeconds), null, bundledDir)
+
+    /**
+     * Plays and reports progress: returns the final position/duration after mpv exits.
+     * [onProgress] is called about once a second while playing so resume points survive a crash.
+     */
+    fun playTracked(
+        link: PlayLink, subtitles: List<SubtitleItem>, title: String, startSeconds: Long = 0, bundledDir: File? = null,
+        onProgress: (PlaybackState) -> Unit,
+    ): PlaybackState {
+        val pipe = MpvIpc.newPipePath()
+        val process = start(arguments(link, subtitles, title, startSeconds), pipe, bundledDir)
+        return MpvIpc.track(process, pipe, onProgress)
+    }
+
+    private fun start(args: List<String>, ipcPath: String?, bundledDir: File?): Process {
         val mpv = findExecutable(bundledDir) ?: error("mpv not found. Install mpv (https://mpv.io) and make sure it is on PATH.")
-        return ProcessBuilder(listOf(mpv) + arguments(link, subtitles, title, startSeconds)).inheritIO().start()
+        val ipc = ipcPath?.let { listOf("--input-ipc-server=$it") }.orEmpty()
+        return ProcessBuilder(listOf(mpv) + extraArguments + ipc + args).inheritIO().start()
     }
 }
