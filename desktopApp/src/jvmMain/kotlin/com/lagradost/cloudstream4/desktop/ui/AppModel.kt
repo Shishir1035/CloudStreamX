@@ -30,7 +30,6 @@ enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Lib
 
 enum class SettingsPage(val label: String) { Extensions("Extensions"), General("General"), Player("Player"), Appearance("Appearance"), About("About") }
 
-data class SearchGroup(val provider: String, val cards: List<Card>)
 
 /** All UI state and actions in one place; screens only read fields and call functions (MVI-style single state holder). */
 class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), val userStore: UserDataStore = UserDataStore(), autoLoad: Boolean = true) {
@@ -48,7 +47,12 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     var homeLoading by mutableStateOf(false)
 
     var query by mutableStateOf("")
-    var searchResults by mutableStateOf<List<SearchGroup>>(emptyList())
+    var searchResults by mutableStateOf<List<Card>>(emptyList())
+    /** Empty = search every installed provider. */
+    var searchProviders by mutableStateOf<Set<String>>(emptySet())
+    /** Empty = show every type. */
+    var searchTypes by mutableStateOf<Set<String>>(emptySet())
+    var searchedQuery by mutableStateOf("")
     var searchPending by mutableStateOf(0)
 
     /** Details fetched for hero banner items, keyed by provider+url, so the banner can show backdrop and plot. */
@@ -100,26 +104,31 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         }
     }
 
-    /** Searches every installed provider in parallel; results appear per provider as each answers. */
-    fun search() {
-        val q = query.trim().takeIf { it.isNotEmpty() } ?: return
+    /** Searches the chosen providers (all by default) in parallel; results appear as each provider answers. */
+    fun search(text: String = query) {
+        val q = text.trim().takeIf { it.isNotEmpty() } ?: return
+        query = q; searchedQuery = q
+        user = userStore.addSearch(q)
         searchResults = emptyList()
-        val apis = Catalog.providers()
+        val apis = Catalog.providers().filter { searchProviders.isEmpty() || it.name in searchProviders }
         searchPending = apis.size
         scope.launch {
             apis.map { api ->
                 async(Dispatchers.IO) {
                     val cards = withTimeoutOrNull(25_000) { runCatching { Catalog.search(api, q) }.getOrDefault(emptyList()) }.orEmpty()
                     withContext(Dispatchers.Main) {
-                        if (query.trim() == q) {
-                            if (cards.isNotEmpty()) searchResults = searchResults + SearchGroup(api.name, cards)
-                            searchPending--
-                        }
+                        if (searchedQuery == q) { searchResults = searchResults + cards; searchPending-- }
                     }
                 }
             }.awaitAll()
         }
     }
+
+    fun clearSearch() { query = ""; searchedQuery = ""; searchResults = emptyList(); searchPending = 0 }
+
+    fun removeSearchHistory(q: String) { user = userStore.removeSearch(q) }
+
+    fun clearSearchHistory() { user = userStore.clearSearches() }
 
     fun open(card: Card) {
         detailsCard = card; details = null; detailsLoading = true
