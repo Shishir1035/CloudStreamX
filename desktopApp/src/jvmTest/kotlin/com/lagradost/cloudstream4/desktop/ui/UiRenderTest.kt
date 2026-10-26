@@ -4,6 +4,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import com.lagradost.cloudstream4.desktop.ExtensionManager
+import com.lagradost.cloudstream4.desktop.Prefs
+import com.lagradost.cloudstream4.desktop.Settings
 import com.lagradost.cloudstream4.desktop.UserDataStore
 import com.lagradost.cloudstream4.desktop.downloads.DownloadManager
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +27,7 @@ class UiRenderTest {
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
             ExtensionManager(File(dir, "cfg"), File(dir, "plugins"), File(dir, "cache")),
             UserDataStore(File(dir, "user.json")),
+            prefs = Prefs(File(dir, "settings.json")).also { it[Settings.SetupDone] = true },
             downloads = DownloadManager({ File(dir, "dl") }, File(dir, "dl.json")),
         )
         val shots = System.getenv("UI_SHOTS")?.let(::File)?.also { it.mkdirs() }
@@ -51,6 +54,7 @@ class UiRenderTest {
             ExtensionManager(File(dir, "cfg"), File(dir, "plugins"), File(dir, "cache")),
             UserDataStore(File(dir, "user.json")),
             autoLoad = false,
+            prefs = Prefs(File(dir, "settings.json")).also { it[Settings.SetupDone] = true },
             downloads = DownloadManager({ File(dir, "dl") }, File(dir, "dl.json")),
         )
         DemoData.populate(model)
@@ -75,6 +79,7 @@ class UiRenderTest {
             ExtensionManager(File(dir, "cfg"), File(dir, "plugins"), File(dir, "cache")),
             UserDataStore(File(dir, "user.json")),
             autoLoad = false,
+            prefs = Prefs(File(dir, "settings.json")).also { it[Settings.SetupDone] = true },
             downloads = DownloadManager({ File(dir, "dl") }, File(dir, "dl.json")),
         ).also { DemoData.populate(it) }
     }
@@ -117,5 +122,18 @@ class UiRenderTest {
             m.settingsPage = page
             shot(m, "Settings-${page.name}", 800)
         }
+    }
+
+    @Test
+    fun setupWizardShowsOnFirstRun() {
+        val dir = createTempDirectory("ui").toFile()
+        val m = AppModel(
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            ExtensionManager(File(dir, "cfg"), File(dir, "plugins"), File(dir, "cache")),
+            UserDataStore(File(dir, "user.json")), autoLoad = false,
+            prefs = Prefs(File(dir, "settings.json")),
+            downloads = DownloadManager({ File(dir, "dl") }, File(dir, "dl.json")),
+        )
+        shot(m, "SetupWizard", 800)
     }
 }

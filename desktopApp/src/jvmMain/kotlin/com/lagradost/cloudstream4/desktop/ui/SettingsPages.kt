@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.desktop.AppDirs
 import com.lagradost.cloudstream4.desktop.Settings
+import com.lagradost.cloudstream4.desktop.catalog.Catalog
 import com.lagradost.cloudstream4.desktop.player.MpvPlayer
 
 private val LanguageChoices = listOf("" to "Automatic", "eng" to "English", "jpn" to "Japanese", "spa" to "Spanish", "fre" to "French", "ger" to "German", "por" to "Portuguese", "ita" to "Italian", "rus" to "Russian", "kor" to "Korean", "chi" to "Chinese", "ara" to "Arabic", "hin" to "Hindi", "ben" to "Bengali")
@@ -23,6 +24,17 @@ fun GeneralSettings(model: AppModel) {
         TextSetting(p, Settings.DownloadPath, "Download folder", "Leave empty for ~/Videos/CloudStream", "~/Videos/CloudStream")
         ChoiceSetting(p, Settings.ParallelDownloads, "Parallel downloads", (1..5).map { it to "$it" }, "Applies after restarting the app")
         ActionSetting("Open download folder", downloadFolder(p).absolutePath) { openPath(downloadFolder(p)) }
+    }
+    SettingsGroup("Provider languages") {
+        val installed = Catalog.languages()
+        if (installed.isEmpty()) InfoSetting("Install extensions to choose which languages to show.")
+        else {
+            InfoSetting("Only providers in the selected languages appear in Home and Search. None selected shows all.")
+            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chosen = model.providerLanguages()
+                installed.forEach { code -> FilterChip(code in chosen, { model.setProviderLanguages(if (code in chosen) chosen - code else chosen + code) }, { Text(code) }) }
+            }
+        }
     }
     SettingsGroup("Network") {
         SwitchSetting(p, Settings.JsDelivrProxy, "Use jsDelivr for repositories", "Fetch GitHub-hosted repositories through cdn.jsdelivr.net if raw.githubusercontent.com is blocked")

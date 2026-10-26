@@ -103,7 +103,15 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         if (silent) work() else scope.launch(Dispatchers.IO) { work() }
     }
 
-    fun refreshProviders() { providers.clear(); providers += Catalog.providers().map { it.name } }
+    /** Language codes the user wants providers for; empty means every language. */
+    fun providerLanguages(): Set<String> = prefs[Settings.ProviderLanguages].split(',').filter { it.isNotBlank() }.toSet()
+
+    fun setProviderLanguages(codes: Set<String>) { prefs[Settings.ProviderLanguages] = codes.sorted().joinToString(","); refreshProviders() }
+
+    fun refreshProviders() {
+        providers.clear(); providers += Catalog.providers(providerLanguages()).map { it.name }
+        if (provider != null && provider !in providers) { provider = providers.firstOrNull(); loadHome() }
+    }
 
     fun selectProvider(name: String) { provider = name; user = userStore.setLastProvider(name); loadHome() }
 
@@ -140,7 +148,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         query = q; searchedQuery = q
         if (prefs[Settings.SearchSuggestions]) user = userStore.addSearch(q)
         searchResults = emptyList()
-        val apis = Catalog.providers().filter { searchProviders.isEmpty() || it.name in searchProviders }
+        val apis = Catalog.providers(providerLanguages()).filter { searchProviders.isEmpty() || it.name in searchProviders }
         searchPending = apis.size
         scope.launch {
             apis.map { api ->

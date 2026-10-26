@@ -19,6 +19,11 @@ import java.util.Collections
 object Catalog {
     fun providers(): List<MainAPI> = APIHolder.allProviders.toList().sortedBy { it.name.lowercase() }
 
+    /** Providers for the given language codes (empty = all). */
+    fun providers(languages: Set<String>): List<MainAPI> = providers().filter { languages.isEmpty() || it.lang in languages }
+
+    fun languages(): List<String> = providers().map { it.lang }.distinct().sorted()
+
     fun provider(apiName: String): MainAPI? = APIHolder.allProviders.firstOrNull { it.name == apiName }
 
     suspend fun search(api: MainAPI, query: String): List<Card> =

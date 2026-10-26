@@ -77,6 +77,8 @@ object Settings {
     val DownloadPath = PrefKey("download_path", "")
     val ParallelDownloads = PrefKey("parallel_downloads", 2)
     val JsDelivrProxy = PrefKey("jsdelivr_proxy", false)
+    /** Comma-separated language codes of providers to show; empty shows all. */
+    val ProviderLanguages = PrefKey("provider_langs", "")
 
     // Updates / extensions
     val AutoUpdateExtensions = PrefKey("auto_update_plugins", true)

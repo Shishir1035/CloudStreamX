@@ -34,6 +34,7 @@ fun App(model: AppModel) {
     CloudStreamTheme(mode = themeOf(p[Settings.Theme])) { androidx.compose.runtime.CompositionLocalProvider(LocalPosterOptions provides posters) {
         val snackbar = remember { SnackbarHostState() }
         LaunchedEffect(model.message) { model.message?.let { snackbar.showSnackbar(it); model.dismissMessage() } }
+        SetupWizard(model)
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->
             Row(Modifier.fillMaxSize().padding(padding)) {
                 NavigationRail(Modifier.fillMaxHeight().width(88.dp), containerColor = MaterialTheme.colorScheme.surface) {
