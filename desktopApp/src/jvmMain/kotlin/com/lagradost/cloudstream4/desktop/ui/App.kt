@@ -29,7 +29,9 @@ import com.lagradost.cloudstream4.theme.CloudStreamTheme
 
 @Composable
 fun App(model: AppModel) {
-    CloudStreamTheme(mode = themeOf(model.prefs[Settings.Theme])) {
+    val p = model.prefs
+    val posters = PosterOptions(p[Settings.PosterScale], p[Settings.ShowTitle], p[Settings.ShowRating], p[Settings.ShowQuality], p[Settings.ShowDub], p[Settings.ShowSub])
+    CloudStreamTheme(mode = themeOf(p[Settings.Theme])) { androidx.compose.runtime.CompositionLocalProvider(LocalPosterOptions provides posters) {
         val snackbar = remember { SnackbarHostState() }
         LaunchedEffect(model.message) { model.message?.let { snackbar.showSnackbar(it); model.dismissMessage() } }
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->
@@ -53,7 +55,7 @@ fun App(model: AppModel) {
                 }
             }
         }
-    }
+    } }
 }
 
 private fun Tab.icon(selected: Boolean) = when (this) {

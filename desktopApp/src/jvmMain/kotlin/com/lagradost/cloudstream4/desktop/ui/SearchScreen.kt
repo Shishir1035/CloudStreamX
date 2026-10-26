@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream4.desktop.Settings
 
 private val TypeFilters = listOf("Movie", "TvSeries", "Anime", "AnimeMovie", "OVA", "Cartoon", "Documentary", "AsianDrama", "Live", "Others")
 
@@ -101,7 +102,7 @@ private fun ProviderFilter(model: AppModel) {
 
 @Composable
 private fun SearchHistory(model: AppModel) {
-    val history = model.user.searchHistory
+    val history = if (model.prefs[Settings.SearchSuggestions]) model.user.searchHistory else emptyList()
     if (history.isEmpty()) { EmptyHint("Type a title and press Enter."); return }
     LazyColumn(Modifier.fillMaxSize()) {
         item {

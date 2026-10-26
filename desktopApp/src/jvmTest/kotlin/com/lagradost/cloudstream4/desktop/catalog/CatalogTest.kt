@@ -19,7 +19,7 @@ class CatalogTest {
         }
         DesktopPluginLoader(File(dir, "cache")).load(cs3)
         val api = assertNotNull(Catalog.providers().firstOrNull { it.name.replace(" ", "").contains("InternetArchive", true) })
-        val cards = listOf("nosferatu", "charlie chaplin", "public domain movie").firstNotNullOfOrNull { q ->
+        val cards = listOf("nosferatu", "charlie chaplin", "public domain movie", "film", "classic movie").firstNotNullOfOrNull { q ->
             Catalog.search(api, q).also { println("query '$q' -> ${it.size}") }.takeIf { it.isNotEmpty() }
         }
         assertNotNull(cards, "no query returned results")

@@ -108,4 +108,14 @@ class UiRenderTest {
         )
         shot(m, "DetailsScreen")
     }
+
+    @Test
+    fun settingsPagesRender() {
+        val m = demoModel()
+        m.tab = Tab.Settings
+        for (page in SettingsPage.entries) {
+            m.settingsPage = page
+            shot(m, "Settings-${page.name}", 800)
+        }
+    }
 }

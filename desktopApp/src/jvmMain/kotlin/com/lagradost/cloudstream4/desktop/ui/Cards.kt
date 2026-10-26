@@ -34,6 +34,14 @@ import com.lagradost.cloudstream4.desktop.catalog.Card
 
 val PosterWidth = 132.dp
 val PosterHeight = 208.dp
+
+/** Poster display settings, provided once at the app root from the user's preferences. */
+data class PosterOptions(
+    val scale: Float = 1f, val showTitle: Boolean = true, val showRating: Boolean = true, val showQuality: Boolean = true,
+    val showDub: Boolean = true, val showSub: Boolean = true,
+)
+
+val LocalPosterOptions = androidx.compose.runtime.compositionLocalOf { PosterOptions() }
 private val PosterShape = RoundedCornerShape(10.dp)
 
 /** Small rounded label used for quality / dub / sub / rating on posters. */
@@ -56,21 +64,22 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     progress: Float? = null,
     subtitle: String? = null,
-    width: androidx.compose.ui.unit.Dp = PosterWidth,
-    height: androidx.compose.ui.unit.Dp = PosterHeight,
+    width: androidx.compose.ui.unit.Dp = PosterWidth * LocalPosterOptions.current.scale,
+    height: androidx.compose.ui.unit.Dp = PosterHeight * LocalPosterOptions.current.scale,
 ) {
+    val opts = LocalPosterOptions.current
     Box(modifier.size(width, height).clip(PosterShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick)) {
         RemoteImage(card.posterUrl, Modifier.fillMaxWidth().fillMaxHeight(), card.posterHeaders)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(70.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp).padding(bottom = if (progress != null) 10.dp else 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             subtitle?.let { Badge(it, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) }
-            Text(card.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            if (opts.showTitle) Text(card.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
-        card.quality?.takeIf { it.isNotBlank() }?.let { Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { Badge(qualityLabel(it), Color(0xCC000000)) } }
+        card.quality?.takeIf { opts.showQuality && it.isNotBlank() }?.let { Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { Badge(qualityLabel(it), Color(0xCC000000)) } }
         Column(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            card.score?.takeIf { it > 0 }?.let { s -> Badge("%.1f".format(s), Color(0xCC000000)) { AppIcon(AppIcons.KidStar, size = 10.dp, tint = Color(0xFFFFC107)) } }
-            if (card.dubbed) Badge("DUB", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
-            if (card.subbed) Badge("SUB", Color(0xCC000000))
+            card.score?.takeIf { opts.showRating && it > 0 }?.let { s -> Badge("%.1f".format(s), Color(0xCC000000)) { AppIcon(AppIcons.KidStar, size = 10.dp, tint = Color(0xFFFFC107)) } }
+            if (card.dubbed && opts.showDub) Badge("DUB", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+            if (card.subbed && opts.showSub) Badge("SUB", Color(0xCC000000))
         }
         progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp)) }
     }

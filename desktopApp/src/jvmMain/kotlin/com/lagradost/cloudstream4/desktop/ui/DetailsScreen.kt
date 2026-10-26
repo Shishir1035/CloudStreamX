@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream4.desktop.Settings
 import com.lagradost.cloudstream4.desktop.catalog.Card
 import com.lagradost.cloudstream4.desktop.catalog.Details
 import com.lagradost.cloudstream4.desktop.catalog.EpisodeItem
@@ -103,7 +104,7 @@ private fun DetailsBody(card: Card, d: Details, model: AppModel) {
                             BookmarkMenu(model, card)
                             IconButton({ model.toggleFavorite(card) }) { AppIcon(if (model.isFavorite(card)) AppIcons.Favorite else AppIcons.FavoriteOutline, tint = if (model.isFavorite(card)) Color(0xFFFF5252) else LocalContentColorFallback()) }
                             IconButton({ model.share(card) }) { AppIcon(AppIcons.Share) }
-                            d.trailers.firstOrNull()?.let { t -> OutlineIconButton(AppIcons.Play, "Trailer", { model.playTrailer(t) }) }
+                            d.trailers.firstOrNull()?.takeIf { model.prefs[Settings.ShowTrailers] }?.let { t -> OutlineIconButton(AppIcons.Play, "Trailer", { model.playTrailer(t) }) }
                         }
                         d.plot?.let { plot ->
                             Text(plot, style = MaterialTheme.typography.bodyMedium, maxLines = if (expandPlot) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { expandPlot = !expandPlot })
@@ -112,7 +113,7 @@ private fun DetailsBody(card: Card, d: Details, model: AppModel) {
                 }
             }
         }
-        if (d.actors.isNotEmpty()) item {
+        if (d.actors.isNotEmpty() && model.prefs[Settings.ShowCast]) item {
             Column(Modifier.padding(vertical = 8.dp)) {
                 Text("Cast", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 28.dp, bottom = 8.dp))
                 LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

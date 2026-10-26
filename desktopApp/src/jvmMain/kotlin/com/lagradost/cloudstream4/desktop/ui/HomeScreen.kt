@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream4.desktop.Settings
 import com.lagradost.cloudstream4.desktop.UserDataStore
 import com.lagradost.cloudstream4.desktop.WatchStatus
 import com.lagradost.cloudstream4.desktop.catalog.Card
@@ -49,7 +50,7 @@ fun HomeScreen(model: AppModel) {
             model.providers.isEmpty() && model.user.history.isEmpty() && model.user.bookmarks.isEmpty() ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EmptyHint("No extensions installed yet.\nOpen Settings → Extensions, add a repository and install a provider.") }
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                item { Hero(model) }
+                if (model.prefs[Settings.HeroBanner]) item { Hero(model) } else item { Box(Modifier.height(72.dp)) }
                 if (model.user.history.isNotEmpty()) item { ContinueWatching(model) }
                 if (model.user.bookmarks.isNotEmpty()) item { Bookmarks(model) }
                 if (model.homeLoading) item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
@@ -128,7 +129,7 @@ private fun ContinueWatching(model: AppModel) {
     CardRow("Continue watching", entries.map { it.card.toCard() }, model::open, trailing = { IconButton(model::clearHistory) { AppIcon(AppIcons.DeleteOutline, size = 20.dp) } }) { card ->
         val entry = entries.first { it.card.url == card.url && it.card.apiName == card.apiName }
         val progress = model.user.progress[UserDataStore.progressKey(card, entry.episodeData)]
-        PosterCard(card, { model.open(card) }, progress = progress?.fraction, subtitle = entry.episodeName?.takeIf { it != card.name })
+        PosterCard(card, { model.open(card) }, progress = progress?.fraction, subtitle = entry.episodeName?.takeIf { it != card.name && model.prefs[Settings.ShowEpisodeText] })
     }
 }
 

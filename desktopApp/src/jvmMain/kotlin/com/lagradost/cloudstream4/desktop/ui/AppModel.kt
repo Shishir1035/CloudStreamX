@@ -26,6 +26,7 @@ import com.lagradost.cloudstream4.desktop.catalog.HomeRow
 import com.lagradost.cloudstream4.desktop.catalog.Links
 import com.lagradost.cloudstream4.desktop.catalog.PlayLink
 import com.lagradost.cloudstream4.desktop.player.MpvOptions
+import com.lagradost.cloudstream4.desktop.repo.Http
 import com.lagradost.cloudstream4.desktop.player.MpvPlayer
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +83,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
 
     init {
         CommonActivity.toastListener = { message = it }
+        Http.rewrite = { url -> if (prefs[Settings.JsDelivrProxy]) Http.toJsDelivr(url) else url }
         scope.launch(Dispatchers.Main) { downloads.items.collect { downloadItems = it } }
         if (autoLoad) scope.launch(Dispatchers.IO) {
             extensions.loadAll()
@@ -136,7 +138,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     fun search(text: String = query) {
         val q = text.trim().takeIf { it.isNotEmpty() } ?: return
         query = q; searchedQuery = q
-        user = userStore.addSearch(q)
+        if (prefs[Settings.SearchSuggestions]) user = userStore.addSearch(q)
         searchResults = emptyList()
         val apis = Catalog.providers().filter { searchProviders.isEmpty() || it.name in searchProviders }
         searchPending = apis.size
