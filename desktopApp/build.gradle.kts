@@ -20,6 +20,12 @@ kotlin {
             }
             implementation(project(":shared"))
             implementation(project(":library"))
+            // Converts plugin classes.dex to a JVM jar so .cs3 plugins can run off-Android
+            implementation("de.femtopedia.dex2jar:dex-translator:2.4.38")
+        }
+        jvmTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
 }
