@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -84,5 +85,60 @@ tasks.register<Tar>("packageLinuxTarball") {
     }
     compression = Compression.GZIP
     archiveFileName.set("CloudStream-linux-x64.tar.gz")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+}
+
+// ---- Windows build, cross-assembled on Linux ----
+// jpackage cannot target Windows from Linux, so the zip is assembled by hand: app jars with Windows
+// Skiko natives swapped in, a Temurin Windows JRE, and a launcher. Output: CloudStream-windows-x64.zip
+val winJreUrl = "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse"
+val winBuildDir = layout.buildDirectory.dir("windows")
+
+val downloadWindowsJre by tasks.registering {
+    val jreDir = winBuildDir.map { it.dir("jre") }
+    val url = winJreUrl
+    outputs.dir(jreDir)
+    notCompatibleWithConfigurationCache("downloads at execution time")
+    doLast {
+        val target = jreDir.get().asFile.also { it.deleteRecursively(); it.mkdirs() }
+        val zip = File(target.parentFile, "jre.zip")
+        uri(url).toURL().openStream().use { input -> zip.outputStream().use { input.copyTo(it) } }
+        ZipFile(zip).use { z ->
+            z.entries().asSequence().forEach { e ->
+                // The archive has one top-level folder like jdk-17.0.x-jre; flatten it
+                val rel = e.name.substringAfter('/', "")
+                if (rel.isEmpty() || e.isDirectory) return@forEach
+                val out = File(target, rel).also { it.parentFile.mkdirs() }
+                z.getInputStream(e).use { i -> out.outputStream().use { i.copyTo(it) } }
+            }
+        }
+        zip.delete()
+    }
+}
+
+val stageWindowsApp by tasks.registering(Sync::class) {
+    dependsOn(downloadWindowsJre, "jvmJar")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    into(winBuildDir.map { it.dir("CloudStream") })
+    val runtime = kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles
+    val skikoWindows = provider {
+        val version = runtime.files.first { it.name.startsWith("skiko-awt-runtime-linux-x64") }.name
+            .removePrefix("skiko-awt-runtime-linux-x64-").removeSuffix(".jar")
+        configurations.detachedConfiguration(dependencies.create("org.jetbrains.skiko:skiko-awt-runtime-windows-x64:$version")).files
+    }
+    into("lib") {
+        from(tasks.named("jvmJar"))
+        from(runtime.filter { !it.name.startsWith("skiko-awt-runtime-linux") })
+        from(skikoWindows)
+    }
+    into("runtime") { from(winBuildDir.map { it.dir("jre") }) }
+    from(project.file("src/windows-launcher")) { into("") }
+}
+
+tasks.register<Zip>("packageWindowsZip") {
+    group = "distribution"
+    description = "Portable Windows x64 build (unzip, run CloudStream.bat), assembled on Linux"
+    from(stageWindowsApp)
+    archiveFileName.set("CloudStream-windows-x64.zip")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
 }
