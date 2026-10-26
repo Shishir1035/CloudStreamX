@@ -33,6 +33,7 @@ private fun SettingsPage.icon(): DrawableResource = when (this) {
     SettingsPage.Updates -> AppIcons.Update
     SettingsPage.Account -> AppIcons.Account
     SettingsPage.Extensions -> AppIcons.Extension
+    SettingsPage.Logs -> AppIcons.Info
     SettingsPage.About -> AppIcons.Info
 }
 
@@ -43,6 +44,7 @@ private fun SettingsPage.summary() = when (this) {
     SettingsPage.Updates -> "Extension updates, backup and restore"
     SettingsPage.Account -> "Sync and subtitle services"
     SettingsPage.Extensions -> "Repositories and provider plugins"
+    SettingsPage.Logs -> "Extension and app output for troubleshooting"
     SettingsPage.About -> "Version and links"
 }
 
@@ -71,6 +73,7 @@ fun SettingsScreen(model: AppModel) {
                     SettingsPage.Appearance -> AppearanceSettings(model)
                     SettingsPage.Updates -> UpdateSettings(model)
                     SettingsPage.Account -> AccountSettings(model)
+                    SettingsPage.Logs -> LogSettings(model)
                     else -> AboutSettings()
                 }
             }

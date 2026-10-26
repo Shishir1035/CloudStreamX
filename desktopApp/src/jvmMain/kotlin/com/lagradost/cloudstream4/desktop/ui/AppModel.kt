@@ -40,7 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library"), Downloads("Downloads"), Settings("Settings") }
 
-enum class SettingsPage(val label: String) { General("General"), Player("Player"), Appearance("UI"), Updates("Updates"), Account("Account"), Extensions("Extensions"), About("About") }
+enum class SettingsPage(val label: String) { General("General"), Player("Player"), Appearance("UI"), Updates("Updates"), Account("Account"), Extensions("Extensions"), Logs("Logs"), About("About") }
 
 
 /** All UI state and actions in one place; screens only read fields and call functions (MVI-style single state holder). */
@@ -60,6 +60,8 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
 
     var homeRows by mutableStateOf<List<HomeRow>>(emptyList())
     var homeLoading by mutableStateOf(false)
+    /** Empty = every type. */
+    var homeTypes by mutableStateOf<Set<String>>(emptySet())
 
     var query by mutableStateOf("")
     var searchResults by mutableStateOf<List<Card>>(emptyList())
@@ -118,6 +120,11 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
 
     /** Banner items: the first posters of the provider's first non-empty section. */
     val heroCards: List<Card> get() = homeRows.firstOrNull { it.cards.size >= 3 }?.cards?.filter { it.posterUrl != null }?.take(8).orEmpty()
+
+    /** Opens a random title from what the Home page currently shows. */
+    fun openRandom() {
+        homeRows.flatMap { it.cards }.takeIf { it.isNotEmpty() }?.random()?.let(::open) ?: run { message = "Nothing to pick from yet" }
+    }
 
     fun heroKey(card: Card) = card.apiName + card.url
 

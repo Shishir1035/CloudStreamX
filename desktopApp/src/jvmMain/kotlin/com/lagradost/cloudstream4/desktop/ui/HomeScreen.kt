@@ -54,7 +54,11 @@ fun HomeScreen(model: AppModel) {
                 if (model.user.history.isNotEmpty()) item { ContinueWatching(model) }
                 if (model.user.bookmarks.isNotEmpty()) item { Bookmarks(model) }
                 if (model.homeLoading) item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
-                items(model.homeRows) { CardRow(it.name, it.cards, model::open) }
+                item { HomeTypeChips(model) }
+                items(model.homeRows) { row ->
+                    val cards = row.cards.filter { model.homeTypes.isEmpty() || it.type in model.homeTypes }
+                    if (cards.isNotEmpty()) CardRow(row.name, cards, model::open)
+                }
                 item { Box(Modifier.height(24.dp)) }
             }
         }
@@ -74,6 +78,7 @@ private fun TopBar(model: AppModel) {
             Text("Search", color = Color(0xCCFFFFFF))
         }
         Box(Modifier.weight(1f))
+        if (model.prefs[Settings.RandomButton]) IconButton(model::openRandom, Modifier.clip(CircleShape).background(Color(0x99000000))) { AppIcon(AppIcons.Replay, tint = Color.White) }
         ProviderPicker(model.providers, model.provider, model::selectProvider)
         Box(Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { AppIcon(AppIcons.Account, size = 22.dp, tint = MaterialTheme.colorScheme.onPrimary) }
     }
@@ -149,3 +154,12 @@ private fun Bookmarks(model: AppModel) {
 
 @Composable
 fun EmptyHint(text: String) = Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(32.dp))
+
+@Composable
+private fun HomeTypeChips(model: AppModel) {
+    val present = model.homeRows.flatMap { it.cards }.mapNotNull { it.type }.distinct()
+    if (present.size < 2) return
+    Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        present.forEach { t -> FilterChip(t in model.homeTypes, { model.homeTypes = if (t in model.homeTypes) model.homeTypes - t else model.homeTypes + t }, { Text(t) }) }
+    }
+}

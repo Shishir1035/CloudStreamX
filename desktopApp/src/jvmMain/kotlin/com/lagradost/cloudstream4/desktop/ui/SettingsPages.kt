@@ -8,9 +8,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.desktop.AppDirs
+import com.lagradost.cloudstream4.desktop.LogBuffer
 import com.lagradost.cloudstream4.desktop.Settings
 import com.lagradost.cloudstream4.desktop.catalog.Catalog
 import com.lagradost.cloudstream4.desktop.player.MpvPlayer
@@ -94,6 +99,7 @@ fun AppearanceSettings(model: AppModel) {
         SwitchSetting(p, Settings.SearchSuggestions, "Remember recent searches")
         SwitchSetting(p, Settings.ShowCast, "Show cast on title pages")
         SwitchSetting(p, Settings.ShowTrailers, "Show trailer button")
+        SwitchSetting(p, Settings.RandomButton, "Random button on Home", "Opens a random title from the current provider")
     }
 }
 
@@ -119,6 +125,21 @@ fun UpdateSettings(model: AppModel) {
 fun AccountSettings(model: AppModel) {
     SettingsGroup("Accounts") {
         InfoSetting("Sign-in for AniList, MyAnimeList, Simkl and subtitle services is not available in the desktop app yet. Bookmarks, history and progress are kept locally and can be backed up under Updates.")
+    }
+}
+
+@Composable
+fun LogSettings(model: AppModel) {
+    var text by remember { mutableStateOf(LogBuffer.text()) }
+    SettingsGroup("Logs") {
+        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlineIconButton(AppIcons.Refresh, "Refresh", { text = LogBuffer.text() })
+            OutlineIconButton(AppIcons.Share, "Copy", { runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null) }; model.message = "Logs copied" })
+            OutlineIconButton(AppIcons.DeleteOutline, "Clear", { LogBuffer.clear(); text = "" })
+        }
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(text.ifBlank { "No output yet." }, Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+        }
     }
 }
 
