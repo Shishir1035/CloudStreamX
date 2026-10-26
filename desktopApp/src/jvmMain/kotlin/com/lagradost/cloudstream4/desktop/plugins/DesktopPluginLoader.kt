@@ -17,11 +17,21 @@ import java.util.zip.ZipFile
 class DesktopPluginLoader(private val cacheDir: File, private val context: Context = DesktopContext()) {
     class Loaded(val manifest: BasePlugin.Manifest, val plugin: BasePlugin, val loader: URLClassLoader)
 
-    private val loaded = HashMap<String, Loaded>()
+    private val loaded = java.util.concurrent.ConcurrentHashMap<String, Loaded>()
+    private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private val stubs = AndroidStubLoader(javaClass.classLoader)
 
-    @Synchronized
-    fun load(cs3: File): Loaded = loaded.getOrPut(cs3.absolutePath) {
+    /** Safe to call from several threads: different plugins load in parallel, the same plugin only once. */
+    fun load(cs3: File): Loaded {
+        val path = cs3.absolutePath
+        loaded[path]?.let { return it }
+        synchronized(locks.computeIfAbsent(path) { Any() }) {
+            loaded[path]?.let { return it }
+            return loadNow(cs3).also { loaded[path] = it }
+        }
+    }
+
+    private fun loadNow(cs3: File): Loaded {
         val manifest = readManifest(cs3)
         val className = manifest.pluginClassName ?: error("No pluginClassName in ${cs3.name}")
         val loader = URLClassLoader(arrayOf(DexConverter.toJar(cs3, cacheDir).toURI().toURL()), stubs)
@@ -30,10 +40,9 @@ class DesktopPluginLoader(private val cacheDir: File, private val context: Conte
         CloudStreamApp.context = context
         CommonActivity.activity = context as? android.app.Activity
         if (plugin is Plugin) plugin.load(context) else plugin.load()
-        Loaded(manifest, plugin, loader)
+        return Loaded(manifest, plugin, loader)
     }
 
-    @Synchronized
     fun unload(cs3: File) {
         val entry = loaded.remove(cs3.absolutePath) ?: return
         runCatching { entry.plugin.beforeUnload() }

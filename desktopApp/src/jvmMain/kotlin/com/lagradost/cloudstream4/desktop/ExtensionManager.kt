@@ -64,8 +64,12 @@ class ExtensionManager(
     }
 
     /** Loads every installed plugin; a failing plugin is reported but never blocks the others. */
-    fun loadAll(): Map<InstalledPlugin, Throwable?> = installer.installed().associateWith { plugin ->
-        runCatching { loader.load(installer.fileOf(plugin)) }.exceptionOrNull()
+    fun loadAll(parallelism: Int = 4): Map<InstalledPlugin, Throwable?> {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(parallelism) { r -> Thread(r, "plugin-load").apply { isDaemon = true } }
+        try {
+            val futures = installer.installed().map { plugin -> plugin to pool.submit<Throwable?> { runCatching { loader.load(installer.fileOf(plugin)) }.exceptionOrNull() } }
+            return futures.associate { (plugin, f) -> plugin to f.get() }
+        } finally { pool.shutdown() }
     }
 
     private fun unload(plugin: InstalledPlugin) = runCatching { loader.unload(installer.fileOf(plugin)) }

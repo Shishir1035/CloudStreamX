@@ -103,7 +103,7 @@ private fun Hero(model: AppModel) {
     LaunchedEffect(model.heroIndex, cards.size) { delay(9000); model.heroIndex = (model.heroIndex + 1) % cards.size }
     val details = model.heroDetails[model.heroKey(card)]
     Box(Modifier.fillMaxWidth().height(440.dp)) {
-        RemoteImage(details?.backdropUrl ?: details?.posterUrl ?: card.posterUrl, Modifier.fillMaxSize(), details?.posterHeaders ?: card.posterHeaders)
+        RemoteImage(details?.backdropUrl ?: details?.posterUrl ?: card.posterUrl, Modifier.fillMaxSize(), details?.posterHeaders ?: card.posterHeaders, maxSize = 1400)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.background.copy(alpha = 0.92f), Color.Transparent))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to MaterialTheme.colorScheme.background)))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = 36.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

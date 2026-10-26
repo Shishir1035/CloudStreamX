@@ -65,7 +65,7 @@ fun LibraryScreen(model: AppModel) {
         if (cards.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyHint(if (tab.cards.isEmpty()) "Nothing in ${tab.label} yet.\nUse the bookmark button on a title to add it here." else "No matches.")
         } else LazyVerticalGrid(GridCells.Adaptive(PosterWidth), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(cards, key = { it.apiName + it.url }) { PosterCard(it, { model.open(it) }) }
+            items(cards.distinctBy { it.apiName + it.url }, key = { it.apiName + it.url }) { PosterCard(it, { model.open(it) }) }
         }
     }
 }

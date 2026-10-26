@@ -12,7 +12,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Surface
 import org.jetbrains.skia.Image as SkiaImage
 import java.net.URI
 import java.net.http.HttpClient
@@ -20,32 +25,52 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 
-/** Small in-memory image cache + loader; posters are the only remote images the app shows. */
+/**
+ * Remote image cache. Images are downloaded a few at a time, decoded off the UI thread and shrunk to the size they are
+ * shown at: drawing a 3000 px poster into a 130 px tile on every frame is what makes scrolling stutter.
+ */
 private object ImageCache {
     private val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(10)).build()
+    private val gate = Semaphore(6)
     private val cache = object : LinkedHashMap<String, ImageBitmap>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 300
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 400
     }
 
-    @Synchronized private fun cached(url: String) = cache[url]
-    @Synchronized private fun store(url: String, image: ImageBitmap) { cache[url] = image }
+    @Synchronized private fun cached(key: String) = cache[key]
+    @Synchronized private fun store(key: String, image: ImageBitmap) { cache[key] = image }
 
-    suspend fun load(url: String, headers: Map<String, String>?): ImageBitmap? {
-        cached(url)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "CloudStream-Desktop")
-                headers?.forEach { (k, v) -> runCatching { req.header(k, v) } }
-                val body = client.send(req.build(), HttpResponse.BodyHandlers.ofByteArray()).body()
-                SkiaImage.makeFromEncoded(body).toComposeImageBitmap().also { store(url, it) }
-            }.getOrNull()
+    suspend fun load(url: String, headers: Map<String, String>?, maxSize: Int): ImageBitmap? {
+        val key = "$maxSize|$url"
+        cached(key)?.let { return it }
+        return gate.withPermit {
+            cached(key) ?: withContext(Dispatchers.IO) {
+                runCatching {
+                    val req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "CloudStream-Desktop")
+                    headers?.forEach { (k, v) -> runCatching { req.header(k, v) } }
+                    val body = client.send(req.build(), HttpResponse.BodyHandlers.ofByteArray()).body()
+                    shrink(SkiaImage.makeFromEncoded(body), maxSize).toComposeImageBitmap().also { store(key, it) }
+                }.getOrNull()
+            }
         }
+    }
+
+    /** Scales so the longest side is at most [maxSize]; smaller images are kept as they are. */
+    private fun shrink(image: SkiaImage, maxSize: Int): SkiaImage {
+        val longest = maxOf(image.width, image.height)
+        if (longest <= maxSize) return image
+        val scale = maxSize.toFloat() / longest
+        val w = (image.width * scale).toInt().coerceAtLeast(1)
+        val h = (image.height * scale).toInt().coerceAtLeast(1)
+        val surface = Surface.makeRasterN32Premul(w, h)
+        surface.canvas.drawImageRect(image, Rect.makeWH(image.width.toFloat(), image.height.toFloat()), Rect.makeWH(w.toFloat(), h.toFloat()), SamplingMode.LINEAR, null, true)
+        return surface.makeImageSnapshot().also { surface.close(); image.close() }
     }
 }
 
+/** @param maxSize longest side in pixels to keep: about 2x the display size for posters, 1400 for full-width backdrops. */
 @Composable
-fun RemoteImage(url: String?, modifier: Modifier = Modifier, headers: Map<String, String>? = null, contentScale: ContentScale = ContentScale.Crop) {
-    val image by produceState<ImageBitmap?>(null, url) { value = url?.takeIf { it.startsWith("http") }?.let { ImageCache.load(it, headers) } }
+fun RemoteImage(url: String?, modifier: Modifier = Modifier, headers: Map<String, String>? = null, contentScale: ContentScale = ContentScale.Crop, maxSize: Int = 420) {
+    val image by produceState<ImageBitmap?>(null, url, maxSize) { value = url?.takeIf { it.startsWith("http") }?.let { ImageCache.load(it, headers, maxSize) } }
     val loaded = image
     if (loaded != null) Image(loaded, null, modifier, contentScale = contentScale)
     else Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))

@@ -102,8 +102,10 @@ fun CardRow(title: String, cards: List<Card>, onOpen: (Card) -> Unit, trailing: 
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             trailing?.invoke()
         }
+        // Providers often return the same title twice; lazy lists need unique keys
+        val unique = androidx.compose.runtime.remember(cards) { cards.distinctBy { it.apiName + it.url } }
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(cards, key = { it.apiName + it.url }) { item(it) }
+            items(unique, key = { it.apiName + it.url }) { item(it) }
         }
     }
 }

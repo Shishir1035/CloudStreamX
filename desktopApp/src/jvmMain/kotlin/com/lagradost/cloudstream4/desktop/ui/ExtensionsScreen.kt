@@ -103,7 +103,7 @@ fun ExtensionsScreen(model: AppModel) {
         }
         val list = available
         if (list == null) item { CircularProgressIndicator() }
-        else items(list, key = { it.repository.url + it.plugin.internalName }) { l ->
+        else items(list.distinctBy { it.repository.url + it.plugin.internalName }, key = { it.repository.url + it.plugin.internalName }) { l ->
             val have = installed.firstOrNull { it.internalName == l.plugin.internalName && it.repositoryUrl == l.repository.url }
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

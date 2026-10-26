@@ -26,8 +26,10 @@ class MpvIpc private constructor(private val pipePath: String) {
     fun state() = PlaybackState((position * 1000).toLong(), (duration * 1000).toLong())
 
     /** Blocks until mpv closes the connection; [onUpdate] fires at most about once a second. */
-    private fun listen(process: Process, onUpdate: (PlaybackState) -> Unit) {
+    private fun listen(process: Process, onReady: ((String) -> Unit) -> Unit, onUpdate: (PlaybackState) -> Unit) {
+        val started = System.currentTimeMillis()
         val conn = connect(process) ?: return
+        System.err.println("mpv-ipc: connected after ${System.currentTimeMillis() - started} ms")
         val (input, output) = conn
         try {
             fun observe(id: Int, property: String) = output.write("""{"command":["observe_property",$id,"$property"]}""".plus("\n").toByteArray())
@@ -35,10 +37,14 @@ class MpvIpc private constructor(private val pipePath: String) {
             observe(2, "duration")
             output.flush()
             var last = 0L
+            var ready = false
+            val send: (String) -> Unit = { json -> synchronized(output) { output.write((json + "\n").toByteArray()); output.flush() } }
             input.bufferedReader().forEachLine { line ->
                 val obj = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return@forEachLine
                 if (obj["event"]?.jsonPrimitive?.contentOrNull != "property-change") return@forEachLine
                 val value = obj["data"]?.jsonPrimitive?.doubleOrNull ?: return@forEachLine
+                if (!ready) { ready = true; runCatching { onReady(send) } }
+                if (position == 0.0 && duration == 0.0) System.err.println("mpv-ipc: first playback data after ${System.currentTimeMillis() - started} ms (${obj["name"]?.jsonPrimitive?.contentOrNull})")
                 when (obj["name"]?.jsonPrimitive?.contentOrNull) {
                     "time-pos" -> position = value
                     "duration" -> duration = value
@@ -77,11 +83,12 @@ class MpvIpc private constructor(private val pipePath: String) {
 
         /**
          * Attaches to [process] (started with `--input-ipc-server=[pipePath]`) and returns the final playback state
-         * once mpv exits. [onUpdate] receives periodic updates while playing.
+         * once mpv exits. [onReady] runs once playback has started and may send further mpv commands (JSON lines);
+         * [onUpdate] receives periodic updates while playing.
          */
-        fun track(process: Process, pipePath: String, onUpdate: (PlaybackState) -> Unit): PlaybackState {
+        fun track(process: Process, pipePath: String, onReady: ((String) -> Unit) -> Unit = {}, onUpdate: (PlaybackState) -> Unit): PlaybackState {
             val ipc = MpvIpc(pipePath)
-            ipc.listen(process, onUpdate)
+            ipc.listen(process, onReady, onUpdate)
             process.waitFor()
             if (!pipePath.startsWith("\\\\")) File(pipePath).delete()
             return ipc.state()

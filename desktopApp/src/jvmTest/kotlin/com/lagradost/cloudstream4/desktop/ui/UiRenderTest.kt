@@ -136,4 +136,37 @@ class UiRenderTest {
         )
         shot(m, "SetupWizard", 800)
     }
+
+    /** Prints average and worst frame time for Home and Search grids; software-rendered, so it shows composition cost only. */
+    @Test
+    fun framePerformance() {
+        val m = demoModel()
+        val scene = ImageComposeScene(1280, 800, Density(1f)) { App(m) }
+        try {
+            fun measure(label: String, frames: Int = 60) {
+                var t = 0L
+                repeat(10) { scene.render(t); t += 16_000_000 }
+                val times = (0 until frames).map { val s = System.nanoTime(); scene.render(t); t += 16_000_000; (System.nanoTime() - s) / 1e6 }
+                println("PERF $label avg=%.1fms worst=%.1fms".format(times.average(), times.max()))
+            }
+            Thread.sleep(3000)
+            measure("home")
+            m.tab = Tab.Search; m.searchedQuery = "x"; m.searchResults = DemoData.cards() + DemoData.cards("b") + DemoData.cards("c")
+            measure("search-grid")
+        } finally { scene.close() }
+    }
+
+    @Test
+    fun duplicateItemsFromProvidersDoNotCrashLists() {
+        val m = demoModel()
+        val dupes = DemoData.cards() + DemoData.cards()
+        m.homeRows = listOf(com.lagradost.cloudstream4.desktop.catalog.HomeRow("Dup", dupes))
+        m.tab = Tab.Search; m.searchedQuery = "x"; m.searchResults = dupes
+        shot(m, "DupSearch", 800)
+        m.tab = Tab.Home
+        shot(m, "DupHome", 800)
+        m.detailsCard = dupes.first()
+        m.details = m.heroDetails[m.heroKey(m.heroCards.first())]!!.copy(isSingle = false, episodes = (1..3).flatMap { listOf(com.lagradost.cloudstream4.desktop.catalog.EpisodeItem("same", "E", 1, 1, null, null)) }, recommendations = dupes)
+        shot(m, "DupDetails", 800)
+    }
 }

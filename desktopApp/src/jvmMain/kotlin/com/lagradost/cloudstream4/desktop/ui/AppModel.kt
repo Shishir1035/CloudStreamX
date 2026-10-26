@@ -28,6 +28,7 @@ import com.lagradost.cloudstream4.desktop.catalog.EpisodeItem
 import com.lagradost.cloudstream4.desktop.catalog.HomeRow
 import com.lagradost.cloudstream4.desktop.catalog.Links
 import com.lagradost.cloudstream4.desktop.catalog.PlayLink
+import com.lagradost.cloudstream4.desktop.catalog.SubtitleItem
 import com.lagradost.cloudstream4.desktop.player.MpvOptions
 import com.lagradost.cloudstream4.desktop.repo.Http
 import com.lagradost.cloudstream4.desktop.player.MpvPlayer
@@ -38,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -87,7 +89,20 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     var linkChoice by mutableStateOf<LinkChoice?>(null)
     var linksLoading by mutableStateOf(false)
 
-    class LinkChoice(val episode: EpisodeItem, val links: Links, val forDownload: Boolean = false)
+    /** Sources found so far for an episode; the list grows while providers are still answering. */
+    class LinkChoice(val episode: EpisodeItem, initial: Links = Links(emptyList(), emptyList()), val forDownload: Boolean = false) {
+        private val sources = mutableStateListOf<PlayLink>().apply { addAll(initial.links) }
+        private val subs = mutableStateListOf<SubtitleItem>().apply { addAll(initial.subtitles) }
+        var loading by mutableStateOf(false)
+        val links: Links get() = Links(sources.toList(), subs.toList())
+        /** Best first: higher quality, then the types that start fastest (direct file, HLS, then DASH). */
+        internal fun addLink(link: PlayLink) {
+            fun rank(l: PlayLink) = when (l.type) { "VIDEO" -> 0; "M3U8" -> 1; "DASH" -> 2; else -> 3 }
+            val at = sources.indexOfFirst { it.quality < link.quality || (it.quality == link.quality && rank(it) > rank(link)) }
+            sources.add(if (at >= 0) at else sources.size, link)
+        }
+        internal fun addSubtitle(sub: SubtitleItem) { subs.add(sub) }
+    }
 
     var downloadItems by mutableStateOf(downloads.items.value)
 
@@ -155,15 +170,22 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
 
     fun statusOf(card: Card) = user.statusOf(card)
 
+    private var homeJob: kotlinx.coroutines.Job? = null
+
+    /** Loads the provider's home page in parallel; rows appear as their sections arrive, in the provider's order. */
     fun loadHome() {
-        val api = provider?.let(Catalog::provider) ?: run { homeRows = emptyList(); homeError = null; return }
-        homeLoading = true; homeError = null
-        scope.launch(Dispatchers.IO) {
-            val result = runCatching { Catalog.home(api) }.getOrElse { ErrorText.log("${api.name} home", it); Catalog.HomeResult(emptyList(), listOf(ErrorText.of(it))) }
-            withContext(Dispatchers.Main) {
-                homeRows = result.rows; homeLoading = false; heroIndex = 0
-                homeError = result.errors.firstOrNull()?.let { "${api.name}: $it" }
-            }
+        homeJob?.cancel()
+        val api = provider?.let(Catalog::provider) ?: run { homeRows = emptyList(); homeError = null; homeLoading = false; return }
+        homeLoading = true; homeError = null; homeRows = emptyList(); heroIndex = 0
+        val sections = java.util.TreeMap<Int, List<HomeRow>>()
+        homeJob = scope.launch(Dispatchers.IO) {
+            runCatching {
+                Catalog.homeStream(api,
+                    onSection = { i, rows -> withContext(Dispatchers.Main) { sections[i] = rows; homeRows = sections.values.flatten() } },
+                    onError = { err -> withContext(Dispatchers.Main) { if (homeRows.isEmpty()) homeError = "${api.name}: $err" } },
+                )
+            }.onFailure { if (it !is kotlinx.coroutines.CancellationException) ErrorText.log("${api.name} home", it) }
+            withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) { homeLoading = false; if (homeRows.isNotEmpty()) homeError = null }
         }
     }
 
@@ -176,13 +198,15 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         val apis = Catalog.providers(providerLanguages()).filter { searchProviders.isEmpty() || it.name in searchProviders }
         searchPending = apis.size
         scope.launch {
+            // At most 8 providers are queried at once, so installing dozens of extensions does not flood the network
+            val gate = kotlinx.coroutines.sync.Semaphore(8)
             apis.map { api ->
-                async(Dispatchers.IO) {
+                async(Dispatchers.IO) { gate.withPermit {
                     val cards = withTimeoutOrNull(25_000) { runCatching { Catalog.search(api, q) }.getOrElse { ErrorText.log("${api.name} search", it); emptyList() } }.orEmpty()
                     withContext(Dispatchers.Main) {
                         if (searchedQuery == q) { searchResults = searchResults + cards; searchPending-- }
                     }
-                }
+                } }
             }.awaitAll()
         }
     }
@@ -253,22 +277,34 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         }
     }
 
+    private var linksJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Looks up sources for [episode]. The source picker opens as soon as the first one is found and keeps filling
+     * while slower sources are still being resolved, instead of waiting for all of them.
+     */
     fun play(episode: EpisodeItem, forDownload: Boolean = false) {
         val card = detailsCard ?: return
         val api = Catalog.provider(card.apiName) ?: return
-        linksLoading = true
-        scope.launch(Dispatchers.IO) {
-            val links = runCatching { Catalog.links(api, episode.data) }.getOrElse { fail("Link lookup failed: ${it.message}"); null }
-            withContext(Dispatchers.Main) {
-                linksLoading = false
-                when {
-                    links == null -> Unit
-                    links.links.isEmpty() -> message = "No playable links found"
-                    else -> linkChoice = LinkChoice(episode, links, forDownload)
-                }
+        linksJob?.cancel()
+        val choice = LinkChoice(episode, forDownload = forDownload).also { it.loading = true }
+        linksLoading = true; linkChoice = null
+        linksJob = scope.launch(Dispatchers.IO) {
+            runCatching {
+                Catalog.linksStream(api, episode.data,
+                    onLink = { l -> scope.launch(Dispatchers.Main) { choice.addLink(l); if (linkChoice == null && linksLoading) { linkChoice = choice; linksLoading = false } } },
+                    onSubtitle = { s -> scope.launch(Dispatchers.Main) { choice.addSubtitle(s) } },
+                )
+            }.onFailure { if (it !is kotlinx.coroutines.CancellationException) { ErrorText.log("${api.name} links", it); fail("Could not get sources: ${ErrorText.of(it)}") } }
+            withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
+                choice.loading = false
+                if (linksLoading) { linksLoading = false; if (choice.links.links.isEmpty()) message = "No playable sources were found for this title" }
             }
         }
     }
+
+    /** Closes the source picker and stops looking for more sources. */
+    fun cancelLinks() { linksJob?.cancel(); linkChoice = null; linksLoading = false }
 
     /** What is playing in the in-app player. [fallbacks] are the other sources to try if this one fails. */
     class PlayerSession(
@@ -278,6 +314,8 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         internal var started = false
     }
 
+    /** What happened to the last playback attempt, for troubleshooting ("OK <source>" or the failure reason). */
+    var lastPlayOutcome by mutableStateOf<String?>(null)
     var player by mutableStateOf<PlayerSession?>(null)
     var fullscreen by mutableStateOf(false)
     private var active: MpvPlayer.Session? = null
@@ -310,6 +348,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     private fun launchPlayer(s: PlayerSession, windowId: Long?) {
         scope.launch(Dispatchers.IO) {
             MpvPlayer.extraArguments = MpvOptions.fromPrefs(prefs)
+            MpvPlayer.preferredSubtitleLanguage = prefs[Settings.PreferredSubtitleLang]
             var lastSaved = 0L
             runCatching {
                 active = MpvPlayer.startSession(s.link, s.choice.links.subtitles, s.title, s.startSeconds, windowId,
@@ -326,7 +365,8 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     private suspend fun finishPlayback(s: PlayerSession, end: PlaybackState, output: List<String>, windowId: Long?) {
         active = null
         val neverPlayed = end.durationMs <= 0 && end.positionMs <= 0
-        if (neverPlayed && player === s) {
+        if (!neverPlayed) lastPlayOutcome = "OK ${s.link.source} ${s.link.type} ${s.link.quality}p"
+        if (neverPlayed && (player === s || windowId == null)) {
             // This source failed. Try the next one automatically, otherwise explain why.
             val reason = MpvPlayer.failureReason(output)
             System.err.println("ERROR playing ${s.link.source} (${s.link.type}) ${s.link.url.take(120)}: $reason")
@@ -335,10 +375,10 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
                 withContext(Dispatchers.Main) {
                     message = "${s.link.source} failed ($reason). Trying ${next.name.ifBlank { next.source }}…"
                     val retry = PlayerSession(s.card, s.choice, next, s.startSeconds, s.title, s.key, s.fallbacks.drop(1)).also { it.started = true }
-                    player = retry
+                    if (windowId != null) player = retry
                     launchPlayer(retry, windowId)
                 }
-            } else withContext(Dispatchers.Main) { player = null; fullscreen = false; message = "Could not play this title: $reason" }
+            } else withContext(Dispatchers.Main) { player = null; fullscreen = false; message = "Could not play this title: $reason"; lastPlayOutcome = "FAILED $reason" }
             return
         }
         val saved = if (end.durationMs > 0) userStore.saveProgress(s.key, end.positionMs, end.durationMs) else userStore.read()

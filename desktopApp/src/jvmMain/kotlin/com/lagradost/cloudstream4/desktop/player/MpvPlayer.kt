@@ -20,7 +20,6 @@ object MpvPlayer {
     /** Builds the mpv argument list; kept pure so it can be tested without mpv installed. */
     fun arguments(
         link: PlayLink,
-        subtitles: List<SubtitleItem>,
         title: String,
         startSeconds: Long = 0,
     ): List<String> = buildList {
@@ -29,6 +28,11 @@ object MpvPlayer {
         // Provider links are direct streams. mpv's yt-dlp hook would re-request them without the provider's headers
         // (and trip rate limits), so it is switched off here.
         add("--ytdl=no")
+        // Console noise control: no per-frame status line, only warnings and errors (kept for Settings -> Logs)
+        add("--term-status-msg=")
+        add("--msg-level=all=warn")
+        // Give up on a dead source quickly so the next one can be tried
+        add("--network-timeout=15")
         if (startSeconds > 0) add("--start=$startSeconds")
         link.headers.entries.firstOrNull { it.key.equals("user-agent", true) }?.let { add("--user-agent=${it.value}") }
         // Some providers put the referer only in the headers map, others only in the referer field
@@ -39,9 +43,29 @@ object MpvPlayer {
         extra.forEach { (k, v) -> add("--http-header-fields-append=$k: $v") }
         // ClearKey-encrypted DASH/HLS: ffmpeg decrypts CENC segments when given the key
         link.clearKeyHex?.let { add("--demuxer-lavf-o-add=decryption_key=$it") }
-        subtitles.forEach { add("--sub-file=${it.url}") }
         add("--")
         add(link.url)
+    }
+
+    /** At most [limit] subtitles: the user's language first, then English, then the rest in the provider's order. */
+    fun chooseSubtitles(subs: List<SubtitleItem>, preferred: String = preferredSubtitleLanguage, limit: Int = 12): List<SubtitleItem> {
+        fun score(s: SubtitleItem): Int {
+            val lang = s.lang.lowercase()
+            return when {
+                preferred.isNotBlank() && (lang.startsWith(preferred.lowercase().take(2)) || lang.contains(preferred.lowercase())) -> 0
+                lang.startsWith("en") || lang.contains("english") -> 1
+                else -> 2
+            }
+        }
+        return subs.distinctBy { it.url }.sortedBy(::score).take(limit)
+    }
+
+    /** Set from the player settings (e.g. "eng"); decides which subtitles are loaded first. */
+    @Volatile var preferredSubtitleLanguage: String = ""
+
+    private fun subAddCommand(s: SubtitleItem): String {
+        fun q(t: String) = kotlinx.serialization.json.JsonPrimitive(t).toString()
+        return """{"command":["sub-add",${q(s.url)},"auto",${q(s.lang)},${q(s.lang.take(3).lowercase())}]}"""
     }
 
     /** A started mpv whose console output is drained (so it never blocks) and kept for error reporting. */
@@ -75,7 +99,7 @@ object MpvPlayer {
 
     /** Starts mpv and returns the process, or throws if mpv is not installed. */
     fun play(link: PlayLink, subtitles: List<SubtitleItem>, title: String, startSeconds: Long = 0, bundledDir: File? = null): Process =
-        start(arguments(link, subtitles, title, startSeconds), null, bundledDir).process
+        start(arguments(link, title, startSeconds), null, bundledDir).process
 
     /**
      * Plays and reports progress: returns the final position/duration after mpv exits.
@@ -86,8 +110,8 @@ object MpvPlayer {
         onProgress: (PlaybackState) -> Unit,
     ): PlaybackState {
         val pipe = MpvIpc.newPipePath()
-        val running = start(arguments(link, subtitles, title, startSeconds), pipe, bundledDir)
-        return MpvIpc.track(running.process, pipe, onProgress)
+        val running = start(arguments(link, title, startSeconds), pipe, bundledDir)
+        return MpvIpc.track(running.process, pipe, onUpdate = onProgress)
     }
 
     /** A running playback: stop it, or read mpv's output. */
@@ -107,9 +131,10 @@ object MpvPlayer {
     ): Session {
         val pipe = MpvIpc.newPipePath()
         val embed = windowId?.let { listOf("--wid=$it") }.orEmpty()
-        val running = start(embed + arguments(link, subtitles, title, startSeconds), pipe, bundledDir)
+        val running = start(embed + arguments(link, title, startSeconds), pipe, bundledDir)
         Thread({
-            val end = MpvIpc.track(running.process, pipe, onProgress)
+            // Subtitles are added once the video is playing: passing dozens up front makes mpv download them all first
+            val end = MpvIpc.track(running.process, pipe, onReady = { send -> chooseSubtitles(subtitles).forEach { send(subAddCommand(it)) } }, onUpdate = onProgress)
             Thread.sleep(150) // let the output reader take the last lines
             onEnd(end, running.output())
         }, "mpv-session").apply { isDaemon = true; start() }

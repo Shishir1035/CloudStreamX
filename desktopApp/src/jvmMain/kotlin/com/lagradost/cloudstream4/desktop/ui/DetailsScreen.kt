@@ -82,10 +82,10 @@ private fun DetailsBody(card: Card, d: Details, model: AppModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Box(Modifier.fillMaxWidth()) {
-                RemoteImage(d.backdropUrl ?: d.posterUrl, Modifier.fillMaxWidth().height(420.dp), d.posterHeaders)
+                RemoteImage(d.backdropUrl ?: d.posterUrl, Modifier.fillMaxWidth().height(420.dp), d.posterHeaders, maxSize = 1400)
                 Box(Modifier.fillMaxWidth().height(420.dp).background(Brush.verticalGradient(0f to Color(0x66000000), 0.5f to Color(0xCC000000).copy(alpha = 0.5f), 1f to MaterialTheme.colorScheme.background)))
                 Row(Modifier.padding(start = 28.dp, top = 80.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    RemoteImage(d.posterUrl, Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(10.dp)), d.posterHeaders)
+                    RemoteImage(d.posterUrl, Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(10.dp)), d.posterHeaders, maxSize = 640)
                     Column(Modifier.widthIn(max = 700.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(d.name, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,7 +120,7 @@ private fun DetailsBody(card: Card, d: Details, model: AppModel) {
                 LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(d.actors) { a ->
                         Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            RemoteImage(a.image, Modifier.size(64.dp).clip(CircleShape))
+                            RemoteImage(a.image, Modifier.size(64.dp).clip(CircleShape), maxSize = 160)
                             Text(a.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             a.role?.let { Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
@@ -139,7 +139,8 @@ private fun DetailsBody(card: Card, d: Details, model: AppModel) {
                     IconButton({ newestFirst = !newestFirst }) { AppIcon(AppIcons.Sort) }
                 }
             }
-            items(shown, key = { it.data + it.dubStatus }) { ep -> EpisodeRow(card, ep, model) }
+            // Providers sometimes repeat episode ids, so rows are positional instead of keyed
+            items(shown.size) { i -> EpisodeRow(card, shown[i], model) }
         }
         if (d.recommendations.isNotEmpty()) item { CardRow("Recommended", d.recommendations, model::open) }
         item { Box(Modifier.height(32.dp)) }
@@ -190,17 +191,19 @@ private fun EpisodeRow(card: Card, ep: EpisodeItem, model: AppModel) {
 @Composable
 private fun SourceDialog(model: AppModel, choice: AppModel.LinkChoice) {
     AlertDialog(
-        onDismissRequest = { model.linkChoice = null },
-        confirmButton = { TextButton(onClick = { model.linkChoice = null }) { Text("Cancel") } },
+        onDismissRequest = model::cancelLinks,
+        confirmButton = { TextButton(onClick = model::cancelLinks) { Text("Cancel") } },
         title = { Text(if (choice.forDownload) "Download source" else "Select source") },
         text = {
             Column {
+                if (choice.loading) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Text("Looking for more sources…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (choice.links.subtitles.isNotEmpty()) Text("${choice.links.subtitles.size} subtitles will be loaded", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyColumn {
-                    items(choice.links.links) { link ->
+                    items(choice.links.links.size) { i ->
+                        val link = choice.links.links[i]
                         Column(Modifier.fillMaxWidth().clickable { model.start(choice, link) }.padding(vertical = 10.dp)) {
                             Text(link.name.ifBlank { link.source }, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${link.source}  •  ${if (link.quality > 0) "${link.quality}p" else "Auto"}  •  ${link.type}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${link.source}  •  ${if (link.quality > 0) "${link.quality}p" else "Auto"}  •  ${link.type}${if (link.unsupportedDrm != null) "  •  ${link.unsupportedDrm} DRM (cannot play)" else ""}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         HorizontalDivider()
                     }
