@@ -33,6 +33,12 @@ object MpvPlayer {
         add(link.url)
     }
 
+    /** Plays a plain url (trailers); mpv resolves site links itself when yt-dlp is installed. */
+    fun playUrl(url: String, title: String, bundledDir: File? = null): Process {
+        val mpv = findExecutable(bundledDir) ?: error("mpv not found. Install mpv (https://mpv.io) and make sure it is on PATH.")
+        return ProcessBuilder(mpv, "--force-media-title=$title", "--", url).inheritIO().start()
+    }
+
     /** Starts mpv and returns the process, or throws if mpv is not installed. */
     fun play(link: PlayLink, subtitles: List<SubtitleItem>, title: String, startSeconds: Long = 0, bundledDir: File? = null): Process {
         val mpv = findExecutable(bundledDir) ?: error("mpv not found. Install mpv (https://mpv.io) and make sure it is on PATH.")
