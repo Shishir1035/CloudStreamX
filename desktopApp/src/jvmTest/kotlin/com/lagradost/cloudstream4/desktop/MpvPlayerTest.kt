@@ -36,4 +36,16 @@ class MpvPlayerTest {
         assertEquals("English", chosen[1].lang)
         assertEquals(chosen.size, chosen.map { it.url }.distinct().size)
     }
+
+    @Test
+    fun prefersMpvShippedWithTheApp() {
+        val home = kotlin.io.path.createTempDirectory("app").toFile()
+        val exe = java.io.File(home, "mpv/" + if (System.getProperty("os.name").startsWith("Windows")) "mpv.exe" else "mpv").apply { parentFile.mkdirs(); writeText("x") }
+        System.setProperty("cloudstream.home", home.absolutePath)
+        try {
+            assertEquals(exe.absolutePath, MpvPlayer.findExecutable())
+        } finally {
+            System.clearProperty("cloudstream.home")
+        }
+    }
 }

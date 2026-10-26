@@ -9,10 +9,18 @@ object MpvPlayer {
     /** Extra mpv options applied to every playback (user setting; tests use it to run without a window). */
     @Volatile var extraArguments: List<String> = emptyList()
 
-    /** Finds mpv: an app-bundled copy first (Windows installs), then PATH. */
+    /** Folders that may hold an mpv shipped with the app (Windows installer / portable zip). */
+    private fun bundledDirs(): List<File> = buildList {
+        System.getProperty("cloudstream.home")?.let { add(File(it, "mpv")); add(File(it)) }
+        System.getProperty("compose.application.resources.dir")?.let { add(File(it)) }
+        val lib = runCatching { File(MpvPlayer::class.java.protectionDomain.codeSource.location.toURI()).parentFile }.getOrNull()
+        lib?.let { add(File(it.parentFile, "mpv")); add(File(it, "mpv")) }
+    }
+
+    /** Finds mpv: a copy shipped with the app first, then the system PATH. */
     fun findExecutable(bundledDir: File? = null): String? {
         val exe = if (System.getProperty("os.name").startsWith("Windows")) "mpv.exe" else "mpv"
-        bundledDir?.let { File(it, exe) }?.takeIf { it.canExecute() }?.let { return it.absolutePath }
+        (listOfNotNull(bundledDir) + bundledDirs()).map { File(it, exe) }.firstOrNull { it.isFile }?.let { return it.absolutePath }
         val path = System.getenv("PATH").orEmpty().split(File.pathSeparator)
         return path.map { File(it, exe) }.firstOrNull { it.canExecute() }?.absolutePath
     }

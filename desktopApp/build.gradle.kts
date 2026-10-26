@@ -149,8 +149,26 @@ val jlinkWindowsRuntime by tasks.registering(Exec::class) {
     doLast { out.get().walkTopDown().forEach { it.setWritable(true) } }
 }
 
+// Prebuilt Windows mpv (the build mpv.io's installation page points to); bundled so the app plays video out of the box.
+val downloadMpvWindows by tasks.registering {
+    val dir = winBuildDir.map { it.dir("mpv") }
+    outputs.dir(dir)
+    notCompatibleWithConfigurationCache("downloads at execution time")
+    doLast {
+        val api = uri("https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest").toURL().readText()
+        val url = Regex("\"browser_download_url\":\\s*\"([^\"]*/mpv-x86_64-\\d+-git-[0-9a-f]+\\.7z)\"").find(api)?.groupValues?.get(1)
+            ?: error("No mpv-x86_64 build found in the latest mpv-winbuild release")
+        val target = dir.get().asFile.also { it.deleteRecursively(); it.mkdirs() }
+        val archive = File(target.parentFile, "mpv.7z")
+        uri(url).toURL().openStream().use { input -> archive.outputStream().use { input.copyTo(it) } }
+        check(ProcessBuilder("7z", "x", "-y", "-o${target.absolutePath}", archive.absolutePath).inheritIO().start().waitFor() == 0) { "7z could not extract mpv" }
+        archive.delete()
+        check(File(target, "mpv.exe").isFile) { "mpv.exe missing after extraction" }
+    }
+}
+
 val stageWindowsApp by tasks.registering(Sync::class) {
-    dependsOn(jlinkWindowsRuntime, "jvmJar")
+    dependsOn(jlinkWindowsRuntime, downloadMpvWindows, "jvmJar")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     into(winBuildDir.map { it.dir("CloudStream") })
     val stageDir = winBuildDir.map { it.dir("CloudStream").asFile }
@@ -168,6 +186,8 @@ val stageWindowsApp by tasks.registering(Sync::class) {
         from(skikoWindows)
     }
     into("runtime") { from(winBuildDir.map { it.dir("jre") }) }
+    // mpv is the video player; shipping it means nothing else has to be installed
+    into("mpv") { from(winBuildDir.map { it.dir("mpv") }); exclude("installer/**", "doc/**") }
     from(project.file("src/windows-launcher")) { into("") }
 }
 
@@ -177,4 +197,48 @@ tasks.register<Zip>("packageWindowsZip") {
     from(stageWindowsApp)
     archiveFileName.set("CloudStream-windows-x64.zip")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+}
+
+// ---- Windows installer (self-extracting .exe) ----
+// 7-Zip's installer stub (7zS2.sfx) + a config + a 7z archive = a single setup .exe, built here without any Windows tools.
+// The archive holds the app folder and PowerShell scripts that copy it to %LOCALAPPDATA%\\Programs, add Start menu and
+// desktop shortcuts and register an uninstaller. A real .msi needs WiX (Windows only): run `gradlew packageMsi` there.
+val download7zSfx by tasks.registering {
+    val sfx = winBuildDir.map { it.file("7zS2.sfx") }
+    outputs.file(sfx)
+    notCompatibleWithConfigurationCache("downloads at execution time")
+    doLast {
+        val out = sfx.get().asFile.also { it.parentFile.mkdirs() }
+        val archive = File(out.parentFile, "lzma-sdk.7z")
+        uri("https://www.7-zip.org/a/lzma1900.7z").toURL().openStream().use { input -> archive.outputStream().use { input.copyTo(it) } }
+        check(ProcessBuilder("7z", "e", "-y", "-o${out.parentFile.absolutePath}", archive.absolutePath, "bin/7zS2.sfx").inheritIO().start().waitFor() == 0) { "7z could not extract the installer stub" }
+        archive.delete()
+        check(out.isFile) { "7zS2.sfx missing after extraction" }
+    }
+}
+
+tasks.register("packageWindowsInstaller") {
+    group = "distribution"
+    description = "Builds CloudStream-Setup-x64.exe, a per-user Windows installer, on any OS that has 7z"
+    dependsOn(stageWindowsApp, download7zSfx)
+    notCompatibleWithConfigurationCache("runs 7z")
+    val build = winBuildDir.map { it.asFile }
+    val scripts = project.file("src/windows-installer")
+    val outDir = layout.buildDirectory.dir("distributions").map { it.asFile }
+    doLast {
+        val work = build.get()
+        val archive = File(work, "installer.7z").also { it.delete() }
+        fun sevenZip(dir: File, vararg args: String) = check(ProcessBuilder(listOf("7z", "a", "-t7z", "-m0=lzma2", "-mx=9", "-mmt=on", archive.absolutePath) + args)
+            .directory(dir).inheritIO().start().waitFor() == 0) { "7z failed" }
+        sevenZip(work, "CloudStream")   // the app folder
+        sevenZip(scripts, "install.ps1", "uninstall.ps1", "uninstall.cmd", "setup.cmd") // installer scripts at the archive root
+        val exe = File(outDir.get().also { it.mkdirs() }, "CloudStream-Setup-x64.exe")
+        exe.outputStream().use { out ->
+            File(work, "7zS2.sfx").inputStream().use { it.copyTo(out) }
+            File(scripts, "sfx-config.txt").inputStream().use { it.copyTo(out) }
+            archive.inputStream().use { it.copyTo(out) }
+        }
+        archive.delete()
+        println("Built ${exe.absolutePath} (${exe.length() / 1024 / 1024} MB)")
+    }
 }
