@@ -1,6 +1,8 @@
 package com.lagradost.cloudstream4.desktop.plugins
 
+import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.plugins.BasePlugin
+import com.lagradost.cloudstream3.utils.extractorApis
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import java.io.File
 import java.net.URLClassLoader
@@ -26,7 +28,11 @@ class DesktopPluginLoader(private val cacheDir: File) {
     @Synchronized
     fun unload(cs3: File) {
         val entry = loaded.remove(cs3.absolutePath) ?: return
-        entry.plugin.beforeUnload()
+        runCatching { entry.plugin.beforeUnload() }
+        val path = entry.plugin.filename
+        APIHolder.apis.filter { it.sourcePlugin == path }.forEach(APIHolder::removePluginMapping)
+        APIHolder.allProviders.withLock { APIHolder.allProviders.removeAll { it.sourcePlugin == path } }
+        extractorApis.withLock { extractorApis.removeAll { it.sourcePlugin == path } }
         entry.loader.close()
     }
 
