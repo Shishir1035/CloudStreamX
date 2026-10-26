@@ -44,6 +44,8 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "CloudStream"
             packageVersion = "1.0.0"
+            // Plugins are arbitrary third-party code that may need any JDK module, so ship the full runtime
+            includeAllModules = true
 
             val iconsRoot = project.file("src/desktop-icons")
             macOS {
@@ -57,6 +59,10 @@ compose.desktop {
             }
             linux {
                 iconFile.set(iconsRoot.resolve("icon-linux.png"))
+                menuGroup = "AudioVideo"
+                shortcut = true
+                debMaintainer = "cloudstream-desktop@localhost"
+                appCategory = "Video"
             }
         }
 
@@ -64,4 +70,19 @@ compose.desktop {
         //    configurationFiles.from(project.file("rules.pro"))
         //}
     }
+}
+// Portable Linux build: the self-contained app folder (bundled Java runtime) as a tar.gz
+tasks.register<Tar>("packageLinuxTarball") {
+    group = "distribution"
+    description = "Packages the Linux app image as CloudStream-linux-x64.tar.gz"
+    val image = tasks.named("createDistributable")
+    dependsOn(image)
+    from(layout.buildDirectory.dir("compose/binaries/main/app"))
+    // The archive otherwise drops the execute bit, leaving a launcher that cannot start
+    filesMatching(listOf("**/bin/*", "**/lib/runtime/lib/jexec", "**/lib/runtime/lib/jspawnhelper")) {
+        permissions { unix("rwxr-xr-x") }
+    }
+    compression = Compression.GZIP
+    archiveFileName.set("CloudStream-linux-x64.tar.gz")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
 }
