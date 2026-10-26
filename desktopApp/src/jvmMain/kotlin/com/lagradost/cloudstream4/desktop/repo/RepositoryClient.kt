@@ -13,8 +13,8 @@ object RepositoryClient {
     fun resolveRepoUrl(input: String, redirect: (String) -> String? = Http::redirectTarget): String? {
         val text = input.trim()
         return when {
+            schemeUrl.containsMatchIn(text) -> schemeUrl.replace(text, "").let { if (httpUrl.containsMatchIn(it)) it else "https://$it" }
             httpUrl.containsMatchIn(text) -> text
-            schemeUrl.containsMatchIn(text) -> schemeUrl.replace(text, "").let { if (httpUrl.containsMatchIn(it)) text else "https://$it" }
             shortCode.matches(text) -> runCatching {
                 val (host, code) = if (text.startsWith("!")) "py.md" to text.removePrefix("!") else "cutt.ly" to text
                 redirect("https://$host/$code")?.takeUnless { it.startsWith("https://$host/404") || it.removeSuffix("/") == "https://$host" }
