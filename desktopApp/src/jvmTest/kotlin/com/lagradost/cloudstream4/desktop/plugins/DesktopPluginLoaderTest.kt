@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream4.desktop.plugins
 
 import com.lagradost.cloudstream3.APIHolder
+import kotlinx.coroutines.runBlocking
 import java.net.URI
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -24,5 +25,15 @@ class DesktopPluginLoaderTest {
             loader.load(download(name, dir))
             assertTrue(APIHolder.allProviders.size > before, "$name registered no MainAPI")
         }
+    }
+
+    @Test
+    fun loadedProviderSearchesTheNetwork() {
+        val dir = createTempDirectory("cs-plugins").toFile()
+        DesktopPluginLoader(File(dir, "cache")).load(download("DailymotionProvider", dir))
+        val api = APIHolder.allProviders.first { it.name.contains("Dailymotion", ignoreCase = true) }
+        val results = runBlocking { api.search("cats", 1)?.items }
+        assertTrue(!results.isNullOrEmpty(), "no results from ${api.name}")
+        println("search ok: ${results.size} results, first=${results.first().name}")
     }
 }
