@@ -46,6 +46,12 @@ tasks.withType<JavaExec> {
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 
+compose.resources {
+    // Separate from :shared's Res so desktop-only icons do not collide with it
+    packageOfResClass = "com.lagradost.cloudstream4.desktop.res"
+    generateResClass = always
+}
+
 compose.desktop {
     application {
         mainClass = "com.lagradost.cloudstream4.MainKt"
