@@ -6,7 +6,11 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lagradost.cloudstream3.CommonActivity
+import com.lagradost.cloudstream4.desktop.Backup
+import com.lagradost.cloudstream4.desktop.BackupFormat
 import com.lagradost.cloudstream4.desktop.ExtensionManager
+import com.lagradost.cloudstream4.desktop.Prefs
+import com.lagradost.cloudstream4.desktop.Settings
 import com.lagradost.cloudstream4.desktop.UserData
 import com.lagradost.cloudstream4.desktop.UserDataStore
 import com.lagradost.cloudstream4.desktop.WatchStatus
@@ -21,7 +25,9 @@ import com.lagradost.cloudstream4.desktop.catalog.EpisodeItem
 import com.lagradost.cloudstream4.desktop.catalog.HomeRow
 import com.lagradost.cloudstream4.desktop.catalog.Links
 import com.lagradost.cloudstream4.desktop.catalog.PlayLink
+import com.lagradost.cloudstream4.desktop.player.MpvOptions
 import com.lagradost.cloudstream4.desktop.player.MpvPlayer
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -32,11 +38,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library"), Downloads("Downloads"), Settings("Settings") }
 
-enum class SettingsPage(val label: String) { Extensions("Extensions"), General("General"), Player("Player"), Appearance("Appearance"), About("About") }
+enum class SettingsPage(val label: String) { General("General"), Player("Player"), Appearance("UI"), Updates("Updates"), Account("Account"), Extensions("Extensions"), About("About") }
 
 
 /** All UI state and actions in one place; screens only read fields and call functions (MVI-style single state holder). */
-class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), val userStore: UserDataStore = UserDataStore(), autoLoad: Boolean = true, val downloads: DownloadManager = DownloadManager()) {
+class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), val userStore: UserDataStore = UserDataStore(), autoLoad: Boolean = true,
+    val prefs: Prefs = Prefs(),
+    val downloads: DownloadManager = DownloadManager({ downloadFolder(prefs) }, parallel = prefs[Settings.ParallelDownloads]),
+) {
     var tab by mutableStateOf(Tab.Home)
     var settingsPage by mutableStateOf<SettingsPage?>(null)
     var details by mutableStateOf<Details?>(null)
@@ -76,8 +85,20 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         scope.launch(Dispatchers.Main) { downloads.items.collect { downloadItems = it } }
         if (autoLoad) scope.launch(Dispatchers.IO) {
             extensions.loadAll()
+            if (prefs[Settings.AutoUpdateExtensions]) updateExtensions(silent = true)
             withContext(Dispatchers.Main) { refreshProviders(); provider = user.lastProvider?.takeIf { it in providers } ?: providers.firstOrNull(); loadHome() }
         }
+    }
+
+    /** Installs newer versions of every installed extension; reports how many were updated. */
+    fun updateExtensions(silent: Boolean = false) {
+        val work = {
+            val pending = runCatching { extensions.updates() }.getOrDefault(emptyList())
+            val updated = pending.count { runCatching { extensions.install(it) }.isSuccess }
+            if (updated > 0 || !silent) fail(if (pending.isEmpty()) "Extensions are up to date" else "Updated $updated of ${pending.size} extensions")
+            if (updated > 0) scope.launch(Dispatchers.Main) { refreshProviders() }
+        }
+        if (silent) work() else scope.launch(Dispatchers.IO) { work() }
     }
 
     fun refreshProviders() { providers.clear(); providers += Catalog.providers().map { it.name } }
@@ -208,6 +229,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         user = userStore.recordWatched(card, choice.episode.name, choice.episode.data)
         scope.launch(Dispatchers.IO) {
             var lastSaved = 0L
+            MpvPlayer.extraArguments = MpvOptions.fromPrefs(prefs)
             runCatching {
                 val end = MpvPlayer.playTracked(link, choice.links.subtitles, title, resumeAt) { state ->
                     val now = System.currentTimeMillis()
@@ -216,9 +238,33 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
                 if (end.durationMs > 0) {
                     val saved = userStore.saveProgress(key, end.positionMs, end.durationMs)
                     withContext(Dispatchers.Main) { user = saved }
+                    if (prefs[Settings.AutoplayNext] && saved.progress.getValue(key).watched) withContext(Dispatchers.Main) { playNext(card, choice.episode) }
                 }
             }.onFailure { fail(it.message ?: "Could not start the player") }
         }
+    }
+
+    /** Starts the episode after [current] straight away, using the best source for the preferred quality. */
+    private fun playNext(card: Card, current: EpisodeItem) {
+        val d = details?.takeIf { it.url == card.url } ?: return
+        val list = d.episodes.filter { it.season == current.season && it.dubStatus == current.dubStatus }
+        val next = list.getOrNull(list.indexOfFirst { it.data == current.data } + 1) ?: return
+        if (list.indexOfFirst { it.data == current.data } < 0) return
+        val api = Catalog.provider(card.apiName) ?: return
+        scope.launch(Dispatchers.IO) {
+            val links = runCatching { Catalog.links(api, next.data) }.getOrNull()?.takeIf { it.links.isNotEmpty() } ?: return@launch
+            withContext(Dispatchers.Main) {
+                message = "Playing next: ${next.name ?: "episode"}"
+                start(LinkChoice(next, links), pickLink(links.links))
+            }
+        }
+    }
+
+    /** Quality 0 = best available; otherwise the closest quality at or below the preference. */
+    private fun pickLink(links: List<PlayLink>): PlayLink {
+        val wanted = prefs[Settings.PreferredQuality]
+        if (wanted <= 0) return links.first()
+        return links.filter { it.quality in 1..wanted }.maxByOrNull { it.quality } ?: links.first()
     }
 
     /** Opens a finished download in mpv. */
@@ -230,11 +276,38 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         }
     }
 
+    fun backup() {
+        val target = FileChooser.save("Save backup", "cloudstream-backup-${java.time.LocalDate.now()}.json") ?: return
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                target.writeText(BackupFormat.encode(Backup(user = userStore.read(), settings = prefs.all(), repositories = extensions.repositories(), installed = extensions.installed())))
+            }.onSuccess { fail("Backup saved to ${target.name}") }.onFailure { fail("Backup failed: ${it.message}") }
+        }
+    }
+
+    /** Replaces library data and settings from a backup file, then reinstalls its extensions in the background. */
+    fun restore() {
+        val source = FileChooser.open("Restore backup") ?: return
+        scope.launch(Dispatchers.IO) {
+            val backup = runCatching { BackupFormat.decode(source.readText()) }.getOrElse { fail("Not a valid backup: ${it.message}"); return@launch }
+            val restored = userStore.replace(backup.user)
+            withContext(Dispatchers.Main) { user = restored; prefs.replaceAll(backup.settings) }
+            fail("Restoring ${backup.installed.size} extensions…")
+            val count = extensions.restore(backup.repositories, backup.installed)
+            withContext(Dispatchers.Main) { refreshProviders(); if (provider == null) provider = providers.firstOrNull(); loadHome() }
+            fail("Restored backup: $count of ${backup.installed.size} extensions")
+        }
+    }
+
     fun clearHistory() { user = userStore.clearHistory() }
 
-    fun setTheme(name: String) { user = userStore.setTheme(name) }
+    fun setTheme(name: String) { prefs[Settings.Theme] = name }
 
     fun dismissMessage() { message = null }
 
     private fun fail(text: String) { scope.launch(Dispatchers.Main) { message = text } }
 }
+
+/** Download folder from settings, or ~/Videos/CloudStream by default. */
+fun downloadFolder(prefs: Prefs): java.io.File =
+    (prefs[Settings.DownloadPath].takeIf { it.isNotBlank() }?.let(::File) ?: File(System.getProperty("user.home"), "Videos/CloudStream")).apply { mkdirs() }

@@ -24,11 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream4.desktop.Settings
 import com.lagradost.cloudstream4.theme.CloudStreamTheme
 
 @Composable
 fun App(model: AppModel) {
-    CloudStreamTheme(mode = themeOf(model.user.theme)) {
+    CloudStreamTheme(mode = themeOf(model.prefs[Settings.Theme])) {
         val snackbar = remember { SnackbarHostState() }
         LaunchedEffect(model.message) { model.message?.let { snackbar.showSnackbar(it); model.dismissMessage() } }
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->

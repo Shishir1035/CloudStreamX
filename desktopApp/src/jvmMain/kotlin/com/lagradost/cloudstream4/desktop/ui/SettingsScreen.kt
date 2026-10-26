@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,9 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.lagradost.cloudstream4.desktop.AppDirs
-import com.lagradost.cloudstream4.desktop.player.MpvPlayer
-import com.lagradost.cloudstream4.desktop.res.Res
 import com.lagradost.cloudstream4.theme.CloudStreamThemeMode
 import org.jetbrains.compose.resources.DrawableResource
 
@@ -31,19 +27,23 @@ val SelectableThemes = listOf(
 fun themeOf(name: String): CloudStreamThemeMode = SelectableThemes.firstOrNull { it.name == name } ?: CloudStreamThemeMode.Dark
 
 private fun SettingsPage.icon(): DrawableResource = when (this) {
-    SettingsPage.Extensions -> AppIcons.Extension
     SettingsPage.General -> AppIcons.Tune
     SettingsPage.Player -> AppIcons.Play
-    SettingsPage.Appearance -> AppIcons.Info
+    SettingsPage.Appearance -> AppIcons.Edit
+    SettingsPage.Updates -> AppIcons.Update
+    SettingsPage.Account -> AppIcons.Account
+    SettingsPage.Extensions -> AppIcons.Extension
     SettingsPage.About -> AppIcons.Info
 }
 
 private fun SettingsPage.summary() = when (this) {
+    SettingsPage.General -> "Downloads, network"
+    SettingsPage.Player -> "mpv playback, subtitles, autoplay"
+    SettingsPage.Appearance -> "Theme, posters, home page"
+    SettingsPage.Updates -> "Extension updates, backup and restore"
+    SettingsPage.Account -> "Sync and subtitle services"
     SettingsPage.Extensions -> "Repositories and provider plugins"
-    SettingsPage.General -> "Data folders and behaviour"
-    SettingsPage.Player -> "mpv playback"
-    SettingsPage.Appearance -> "Theme"
-    SettingsPage.About -> "Version and credits"
+    SettingsPage.About -> "Version and links"
 }
 
 @Composable
@@ -63,10 +63,18 @@ fun SettingsScreen(model: AppModel) {
             }
         }
         SettingsPage.Extensions -> SettingsPageFrame(model, page) { ExtensionsScreen(model) }
-        SettingsPage.Appearance -> SettingsPageFrame(model, page) { AppearanceSettings(model) }
-        SettingsPage.Player -> SettingsPageFrame(model, page) { PlayerSettings() }
-        SettingsPage.General -> SettingsPageFrame(model, page) { GeneralSettings() }
-        SettingsPage.About -> SettingsPageFrame(model, page) { AboutSettings() }
+        else -> SettingsPageFrame(model, page) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                when (page) {
+                    SettingsPage.General -> GeneralSettings(model)
+                    SettingsPage.Player -> PlayerSettings(model)
+                    SettingsPage.Appearance -> AppearanceSettings(model)
+                    SettingsPage.Updates -> UpdateSettings(model)
+                    SettingsPage.Account -> AccountSettings(model)
+                    else -> AboutSettings()
+                }
+            }
+        }
     }
 }
 
@@ -81,36 +89,3 @@ private fun SettingsPageFrame(model: AppModel, page: SettingsPage, content: @Com
     }
 }
 
-@Composable
-private fun SettingsBody(content: @Composable () -> Unit) =
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
-
-@Composable
-private fun AppearanceSettings(model: AppModel) = SettingsBody {
-    Text("Theme", style = MaterialTheme.typography.titleMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SelectableThemes.forEach { t -> FilterChip(model.user.theme == t.name, { model.setTheme(t.name) }, { Text(t.name) }) }
-    }
-}
-
-@Composable
-private fun PlayerSettings() = SettingsBody {
-    val mpv = MpvPlayer.findExecutable()
-    Text("Player", style = MaterialTheme.typography.titleMedium)
-    Text(
-        mpv?.let { "mpv found: $it" } ?: "mpv not found. Install it (Linux: your package manager, Windows: mpv.io) so videos can play.",
-        color = if (mpv == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun GeneralSettings() = SettingsBody {
-    Text("Data", style = MaterialTheme.typography.titleMedium)
-    Text("Settings: ${AppDirs.configDir}\nExtensions: ${AppDirs.pluginsDir}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun AboutSettings() = SettingsBody {
-    Text("CloudStream Desktop", style = MaterialTheme.typography.titleMedium)
-    Text("Desktop port of CloudStream. Plugins and providers are shared with the Android app.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-}

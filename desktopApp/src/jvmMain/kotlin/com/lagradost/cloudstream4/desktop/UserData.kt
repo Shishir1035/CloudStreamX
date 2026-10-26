@@ -41,7 +41,6 @@ data class Progress(val positionMs: Long, val durationMs: Long, val at: Long) {
 
 @Serializable
 data class UserData(
-    val theme: String = "Dark",
     val lastProvider: String? = null,
     val favorites: List<SavedCard> = emptyList(),
     val bookmarks: List<Bookmark> = emptyList(),
@@ -60,6 +59,8 @@ class UserDataStore(file: File = File(AppDirs.configDir, "user-data.json")) {
     private val store = JsonStore(file, UserData.serializer()) { UserData() }
 
     fun read(): UserData = store.read()
+
+    fun replace(data: UserData): UserData = data.also(store::write)
 
     fun toggleFavorite(card: Card): UserData = store.update { d ->
         val saved = SavedCard.of(card)
@@ -93,8 +94,6 @@ class UserDataStore(file: File = File(AppDirs.configDir, "user-data.json")) {
     fun removeSearch(query: String): UserData = store.update { d -> d.copy(searchHistory = d.searchHistory - query) }
 
     fun clearSearches(): UserData = store.update { it.copy(searchHistory = emptyList()) }
-
-    fun setTheme(name: String): UserData = store.update { it.copy(theme = name) }
 
     fun setLastProvider(name: String?): UserData = store.update { it.copy(lastProvider = name) }
 

@@ -48,6 +48,16 @@ class ExtensionManager(
         return installer.install(listing).also { loader.load(installer.fileOf(it)) }
     }
 
+    /**
+     * Re-adds [repos] and reinstalls [wanted] extensions from them; returns how many extensions were restored.
+     * Repositories that cannot be reached are skipped.
+     */
+    fun restore(repos: List<RepositoryData>, wanted: List<InstalledPlugin>): Int {
+        repos.forEach { addRepository(it.url) }
+        val listings = available()
+        return wanted.count { w -> listings.firstOrNull { it.plugin.internalName == w.internalName && it.repository.url == w.repositoryUrl }?.let { runCatching { install(it) }.isSuccess } == true }
+    }
+
     fun uninstall(plugin: InstalledPlugin) {
         unload(plugin)
         installer.uninstall(plugin)
