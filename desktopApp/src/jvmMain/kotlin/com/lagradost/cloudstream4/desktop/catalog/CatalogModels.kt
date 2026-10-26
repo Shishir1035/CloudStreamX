@@ -8,7 +8,14 @@ data class Card(
     val posterUrl: String?,
     val posterHeaders: Map<String, String>?,
     val type: String?,
+    val quality: String? = null,
+    /** 0..10, null when unknown. */
+    val score: Double? = null,
+    val dubbed: Boolean = false,
+    val subbed: Boolean = false,
 )
+
+data class ActorItem(val name: String, val image: String?, val role: String?)
 
 data class EpisodeItem(
     val data: String,
@@ -17,6 +24,10 @@ data class EpisodeItem(
     val episode: Int?,
     val posterUrl: String?,
     val description: String?,
+    val runtimeMinutes: Int? = null,
+    val dubStatus: String? = null,
+    val airDate: Long? = null,
+    val score: Double? = null,
 )
 
 data class Details(
@@ -32,6 +43,18 @@ data class Details(
     /** Episodes, or a single entry for movies / live streams. */
     val episodes: List<EpisodeItem>,
     val isSingle: Boolean,
+    val backdropUrl: String? = null,
+    val logoUrl: String? = null,
+    val score: Double? = null,
+    val durationMinutes: Int? = null,
+    val contentRating: String? = null,
+    val status: String? = null,
+    val actors: List<ActorItem> = emptyList(),
+    val recommendations: List<Card> = emptyList(),
+    val trailers: List<String> = emptyList(),
+    /** For anime: the audio variants available ("Subbed"/"Dubbed"); empty otherwise. */
+    val dubStatuses: List<String> = emptyList(),
+    val seasonNames: Map<Int, String> = emptyMap(),
 )
 
 data class HomeRow(val name: String, val cards: List<Card>)

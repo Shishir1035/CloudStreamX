@@ -2,6 +2,8 @@ package com.lagradost.cloudstream4.desktop.catalog
 
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.AnimeLoadResponse
+import com.lagradost.cloudstream3.AnimeSearchResponse
+import com.lagradost.cloudstream3.DubStatus
 import com.lagradost.cloudstream3.Episode
 import com.lagradost.cloudstream3.LiveStreamLoadResponse
 import com.lagradost.cloudstream3.LoadResponse
@@ -41,21 +43,43 @@ object Catalog {
         return Links(links.sortedByDescending { it.quality }, subs.toList())
     }
 
-    private fun card(r: SearchResponse) = Card(r.name, r.url, r.apiName, r.posterUrl, r.posterHeaders, r.type?.name)
+    private fun card(r: SearchResponse): Card {
+        val dubs = (r as? AnimeSearchResponse)?.dubStatus.orEmpty()
+        return Card(
+            r.name, r.url, r.apiName, r.posterUrl, r.posterHeaders, r.type?.name,
+            quality = r.quality?.name, score = r.score?.toDouble(10),
+            dubbed = DubStatus.Dubbed in dubs, subbed = DubStatus.Subbed in dubs,
+        )
+    }
 
     private fun playLink(l: ExtractorLink) =
         PlayLink(l.source, l.name, l.url, l.referer, l.headers, l.quality, l.type.name)
 
-    private fun episode(e: Episode) = EpisodeItem(e.data, e.name, e.season, e.episode, e.posterUrl, e.description)
+    private fun episode(e: Episode, dub: DubStatus? = null) =
+        EpisodeItem(e.data, e.name, e.season, e.episode, e.posterUrl, e.description, e.runTime, dub?.takeIf { it != DubStatus.None }?.name, e.date, e.score?.toDouble(10))
 
     private fun toDetails(r: LoadResponse): Details {
         val (episodes, single) = when (r) {
             is TvSeriesLoadResponse -> r.episodes.map(::episode) to false
-            is AnimeLoadResponse -> r.episodes.values.flatten().map(::episode) to false
+            is AnimeLoadResponse -> r.episodes.flatMap { (dub, list) -> list.map { episode(it, dub) } } to false
             is MovieLoadResponse -> listOf(EpisodeItem(r.dataUrl, r.name, null, null, null, null)) to true
             is LiveStreamLoadResponse -> listOf(EpisodeItem(r.dataUrl, r.name, null, null, null, null)) to true
             else -> emptyList<EpisodeItem>() to true
         }
-        return Details(r.name, r.url, r.apiName, r.type.name, r.posterUrl, r.posterHeaders, r.plot, r.year, r.tags.orEmpty(), episodes, single)
+        val seasons = when (r) {
+            is TvSeriesLoadResponse -> r.seasonNames
+            is AnimeLoadResponse -> r.seasonNames
+            else -> null
+        }.orEmpty().associate { s -> s.season to (s.name ?: "Season ${s.displaySeason ?: s.season}") }
+        return Details(
+            r.name, r.url, r.apiName, r.type.name, r.posterUrl, r.posterHeaders, r.plot, r.year, r.tags.orEmpty(), episodes, single,
+            backdropUrl = r.backgroundPosterUrl, logoUrl = r.logoUrl, score = r.score?.toDouble(10), durationMinutes = r.duration,
+            contentRating = r.contentRating, status = (r as? TvSeriesLoadResponse)?.showStatus?.name ?: (r as? AnimeLoadResponse)?.showStatus?.name,
+            actors = r.actors.orEmpty().map { ActorItem(it.actor.name, it.actor.image, it.roleString ?: it.role?.name) },
+            recommendations = r.recommendations.orEmpty().map(::card),
+            trailers = r.trailers.map { it.extractorUrl },
+            dubStatuses = (r as? AnimeLoadResponse)?.episodes?.keys?.filter { it != DubStatus.None }?.map { it.name }.orEmpty(),
+            seasonNames = seasons,
+        )
     }
 }
