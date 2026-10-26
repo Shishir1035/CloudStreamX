@@ -8,6 +8,14 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// JDK modules shipped with the app: what Compose, the app and typical plugins (http, json, crypto, xml, sql) use.
+// Dropping the rest (compiler, jfr, jdeps, locale data...) roughly halves the download.
+val runtimeModules = listOf(
+    "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "java.prefs",
+    "java.security.jgss", "java.security.sasl", "java.sql", "java.xml", "java.xml.crypto", "java.scripting",
+    "jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.zipfs", "jdk.charsets", "jdk.naming.dns", "jdk.net",
+)
+
 kotlin {
     jvm {}
     sourceSets {
@@ -45,13 +53,7 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "CloudStream"
             packageVersion = "1.0.0"
-            // Trimmed runtime: what the app, Compose and typical plugins (http, json, crypto, xml, sql) use.
-            // Dropping the rest (compiler, jfr, jdeps, locale data...) roughly halves the download.
-            modules(
-                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "java.prefs",
-                "java.security.jgss", "java.security.sasl", "java.sql", "java.xml", "java.xml.crypto", "java.scripting",
-                "jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.zipfs", "jdk.charsets", "jdk.naming.dns", "jdk.net",
-            )
+            modules(*runtimeModules.toTypedArray())
 
             val iconsRoot = project.file("src/desktop-icons")
             macOS {
@@ -77,13 +79,27 @@ compose.desktop {
         //}
     }
 }
+// Compose's jpackage step does not compress the runtime image; relink it with zip compression (halves its size).
+val slimLinuxRuntime by tasks.registering(Exec::class) {
+    dependsOn("createDistributable")
+    val runtimeDir = layout.buildDirectory.dir("compose/binaries/main/app/CloudStream/lib/runtime").map { it.asFile }
+    notCompatibleWithConfigurationCache("replaces the runtime folder in place")
+    doFirst { runtimeDir.get().resolveSibling("runtime-slim").deleteRecursively() }
+    commandLine(jlinkArgs(File(localJdk, "jmods"), runtimeDir.get().resolveSibling("runtime-slim")))
+    doLast {
+        val old = runtimeDir.get()
+        val slim = old.resolveSibling("runtime-slim")
+        old.deleteRecursively()
+        slim.renameTo(old)
+    }
+}
+
 // Portable Linux build: the self-contained app folder (bundled Java runtime) as a tar.xz.
 // Uses the system tar so permissions (the launcher's execute bit) are preserved exactly.
 tasks.register<Exec>("packageLinuxTarball") {
     group = "distribution"
     description = "Packages the Linux app image as CloudStream-linux-x64.tar.xz"
-    val image = tasks.named("createDistributable")
-    dependsOn(image)
+    dependsOn(slimLinuxRuntime)
     val out = layout.buildDirectory.file("distributions/CloudStream-linux-x64.tar.xz")
     val src = layout.buildDirectory.dir("compose/binaries/main/app")
     environment("XZ_OPT", "-9e -T0")
@@ -94,24 +110,26 @@ tasks.register<Exec>("packageLinuxTarball") {
 // ---- Windows build, cross-assembled on Linux ----
 // jpackage cannot target Windows from Linux, so the zip is assembled by hand: app jars with Windows
 // Skiko natives swapped in, a Temurin Windows JRE, and a launcher. Output: CloudStream-windows-x64.zip
-val winJreUrl = "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse"
+val winJdkUrl = "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse"
 val winBuildDir = layout.buildDirectory.dir("windows")
+// jlink must come from the same JDK version as the modules it links (17, matching the Windows JDK downloaded below)
+val localJdk: File = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(17)) }
+    .get().metadata.installationPath.asFile
 
-val downloadWindowsJre by tasks.registering {
-    val jreDir = winBuildDir.map { it.dir("jre") }
-    val url = winJreUrl
-    outputs.dir(jreDir)
+// Windows JDK modules (only the jmods folder is kept); jlink on Linux can link them into a Windows runtime
+// as long as the local JDK has the same version as the downloaded one.
+val downloadWindowsJmods by tasks.registering {
+    val dir = winBuildDir.map { it.dir("jmods") }
+    val url = winJdkUrl
+    outputs.dir(dir)
     notCompatibleWithConfigurationCache("downloads at execution time")
     doLast {
-        val target = jreDir.get().asFile.also { it.deleteRecursively(); it.mkdirs() }
-        val zip = File(target.parentFile, "jre.zip")
+        val target = dir.get().asFile.also { it.deleteRecursively(); it.mkdirs() }
+        val zip = File(target.parentFile, "jdk.zip")
         uri(url).toURL().openStream().use { input -> zip.outputStream().use { input.copyTo(it) } }
         ZipFile(zip).use { z ->
-            z.entries().asSequence().forEach { e ->
-                // The archive has one top-level folder like jdk-17.0.x-jre; flatten it
-                val rel = e.name.substringAfter('/', "")
-                if (rel.isEmpty() || e.isDirectory) return@forEach
-                val out = File(target, rel).also { it.parentFile.mkdirs() }
+            z.entries().asSequence().filter { !it.isDirectory && it.name.substringAfter('/').startsWith("jmods/") }.forEach { e ->
+                val out = File(target, e.name.substringAfterLast('/'))
                 z.getInputStream(e).use { i -> out.outputStream().use { i.copyTo(it) } }
             }
         }
@@ -119,8 +137,23 @@ val downloadWindowsJre by tasks.registering {
     }
 }
 
+fun jlinkArgs(jmods: File, out: File) = listOf(
+    File(localJdk, "bin/jlink").absolutePath, "--module-path", jmods.absolutePath,
+    "--add-modules", runtimeModules.joinToString(","), "--output", out.absolutePath,
+    "--strip-debug", "--no-header-files", "--no-man-pages", "--compress=2",
+)
+
+val jlinkWindowsRuntime by tasks.registering(Exec::class) {
+    dependsOn(downloadWindowsJmods)
+    val jmods = winBuildDir.map { it.dir("jmods").asFile }
+    val out = winBuildDir.map { it.dir("jre").asFile }
+    notCompatibleWithConfigurationCache("jlink output must not exist beforehand")
+    doFirst { out.get().deleteRecursively() }
+    commandLine(jlinkArgs(jmods.get(), out.get()))
+}
+
 val stageWindowsApp by tasks.registering(Sync::class) {
-    dependsOn(downloadWindowsJre, "jvmJar")
+    dependsOn(jlinkWindowsRuntime, "jvmJar")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     into(winBuildDir.map { it.dir("CloudStream") })
     val runtime = kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles
