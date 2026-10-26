@@ -53,6 +53,15 @@ fun HomeScreen(model: AppModel) {
                 if (model.prefs[Settings.HeroBanner]) item { Hero(model) } else item { Box(Modifier.height(72.dp)) }
                 if (model.user.history.isNotEmpty()) item { ContinueWatching(model) }
                 if (model.user.bookmarks.isNotEmpty()) item { Bookmarks(model) }
+                if (!model.homeLoading && model.homeRows.isEmpty() && model.providers.isNotEmpty()) item {
+                    Column(Modifier.padding(horizontal = 28.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(model.homeError?.let { "${it}" } ?: "${model.provider} has no Home page.", style = MaterialTheme.typography.titleMedium, color = if (model.homeError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Try Search, or pick another provider with the button in the top right. Details are in Settings → Logs.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (model.pluginErrors.isNotEmpty()) item {
+                    Text("${model.pluginErrors.size} extension(s) failed to load: ${model.pluginErrors.keys.joinToString()}. See Settings → Extensions.", Modifier.padding(horizontal = 28.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 if (model.homeLoading) item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
                 item { HomeTypeChips(model) }
                 items(model.homeRows) { row ->

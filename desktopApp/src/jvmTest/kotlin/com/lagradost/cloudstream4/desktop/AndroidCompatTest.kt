@@ -39,4 +39,12 @@ class AndroidCompatTest {
         assertEquals("https://api.test/v1/my%20show?q=a%20b%26c", u.toString())
         assertEquals("a%20b%2Fc", Uri.encode("a b/c")); assertEquals("a b/c", Uri.decode("a%20b%2Fc"))
     }
+
+    @Test
+    fun errorsAreExplainedInPlainLanguage() {
+        val missing = RuntimeException("outer", NoClassDefFoundError("android/widget/Toast"))
+        assertEquals("needs an Android feature the desktop app does not have yet (Toast)", com.lagradost.cloudstream4.desktop.catalog.ErrorText.of(missing))
+        assertEquals("the site took too long to answer", com.lagradost.cloudstream4.desktop.catalog.ErrorText.of(java.net.SocketTimeoutException()))
+        assertEquals("boom", com.lagradost.cloudstream4.desktop.catalog.ErrorText.of(IllegalStateException("boom")))
+    }
 }

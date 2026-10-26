@@ -112,6 +112,7 @@ fun ExtensionsScreen(model: AppModel) {
                         Text(listOfNotNull("v${l.plugin.version}", l.plugin.language, l.plugin.tvTypes?.joinToString(), l.plugin.description).joinToString("  •  "),
                             style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    model.pluginErrors[l.plugin.internalName]?.takeIf { have != null }?.let { err -> Text("Failed to load: $err", Modifier.weight(1f).padding(end = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
                     when {
                         l.plugin.status == 0 -> Text("Down")
                         have == null -> Button(enabled = busy == null, onClick = { run("Install ${l.plugin.name}") { ext.install(l); "Installed ${l.plugin.name}" } }) { Text("Install") }

@@ -20,6 +20,7 @@ import com.lagradost.cloudstream4.desktop.downloads.DownloadItem
 import com.lagradost.cloudstream4.desktop.downloads.DownloadManager
 import com.lagradost.cloudstream4.desktop.downloads.DownloadSource
 import com.lagradost.cloudstream4.desktop.catalog.Catalog
+import com.lagradost.cloudstream4.desktop.catalog.ErrorText
 import com.lagradost.cloudstream4.desktop.catalog.Details
 import com.lagradost.cloudstream4.desktop.catalog.EpisodeItem
 import com.lagradost.cloudstream4.desktop.catalog.HomeRow
@@ -62,6 +63,10 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     var homeLoading by mutableStateOf(false)
     /** Empty = every type. */
     var homeTypes by mutableStateOf<Set<String>>(emptySet())
+    /** Why the Home page is empty, when a provider failed. */
+    var homeError by mutableStateOf<String?>(null)
+    /** Extensions that are installed but failed to load, by name. */
+    var pluginErrors by mutableStateOf<Map<String, String>>(emptyMap())
 
     var query by mutableStateOf("")
     var searchResults by mutableStateOf<List<Card>>(emptyList())
@@ -89,7 +94,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         Http.rewrite = { url -> if (prefs[Settings.JsDelivrProxy]) Http.toJsDelivr(url) else url }
         scope.launch(Dispatchers.Main) { downloads.items.collect { downloadItems = it } }
         if (autoLoad) scope.launch(Dispatchers.IO) {
-            extensions.loadAll()
+            pluginErrors = extensions.loadAll().filterValues { it != null }.entries.associate { (p, t) -> ErrorText.log("loading ${p.name}", t!!); p.internalName to ErrorText.of(t) }
             if (prefs[Settings.AutoUpdateExtensions]) updateExtensions(silent = true)
             withContext(Dispatchers.Main) { checkSubscriptionsLater() }
             withContext(Dispatchers.Main) { refreshProviders(); provider = user.lastProvider?.takeIf { it in providers } ?: providers.firstOrNull(); loadHome() }
@@ -116,7 +121,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
 
     fun refreshProviders() {
         providers.clear(); providers += Catalog.providers(providerLanguages()).map { it.name }
-        if (provider != null && provider !in providers) { provider = providers.firstOrNull(); loadHome() }
+        if (provider == null || provider !in providers) { provider = providers.firstOrNull(); loadHome() }
     }
 
     fun selectProvider(name: String) { provider = name; user = userStore.setLastProvider(name); loadHome() }
@@ -145,11 +150,14 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     fun statusOf(card: Card) = user.statusOf(card)
 
     fun loadHome() {
-        val api = provider?.let(Catalog::provider) ?: run { homeRows = emptyList(); return }
-        homeLoading = true
+        val api = provider?.let(Catalog::provider) ?: run { homeRows = emptyList(); homeError = null; return }
+        homeLoading = true; homeError = null
         scope.launch(Dispatchers.IO) {
-            val rows = runCatching { Catalog.home(api) }.getOrElse { fail("${api.name}: ${it.message}"); emptyList() }
-            withContext(Dispatchers.Main) { homeRows = rows; homeLoading = false; heroIndex = 0 }
+            val result = runCatching { Catalog.home(api) }.getOrElse { ErrorText.log("${api.name} home", it); Catalog.HomeResult(emptyList(), listOf(ErrorText.of(it))) }
+            withContext(Dispatchers.Main) {
+                homeRows = result.rows; homeLoading = false; heroIndex = 0
+                homeError = result.errors.firstOrNull()?.let { "${api.name}: $it" }
+            }
         }
     }
 
@@ -164,7 +172,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         scope.launch {
             apis.map { api ->
                 async(Dispatchers.IO) {
-                    val cards = withTimeoutOrNull(25_000) { runCatching { Catalog.search(api, q) }.getOrDefault(emptyList()) }.orEmpty()
+                    val cards = withTimeoutOrNull(25_000) { runCatching { Catalog.search(api, q) }.getOrElse { ErrorText.log("${api.name} search", it); emptyList() } }.orEmpty()
                     withContext(Dispatchers.Main) {
                         if (searchedQuery == q) { searchResults = searchResults + cards; searchPending-- }
                     }

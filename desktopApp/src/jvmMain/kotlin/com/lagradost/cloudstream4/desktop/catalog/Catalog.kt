@@ -29,14 +29,20 @@ object Catalog {
     suspend fun search(api: MainAPI, query: String): List<Card> =
         api.search(query, 1)?.items.orEmpty().map(::card)
 
-    /** First page of every home section the provider offers; failing sections are skipped. */
-    suspend fun home(api: MainAPI): List<HomeRow> =
-        api.mainPage.mapNotNull { section ->
+    /** Home sections that loaded, plus a note for each that failed (so the UI can say why a page is empty). */
+    class HomeResult(val rows: List<HomeRow>, val errors: List<String>)
+
+    /** First page of every home section the provider offers; failing sections are reported, not fatal. */
+    suspend fun home(api: MainAPI): HomeResult {
+        val errors = mutableListOf<String>()
+        val rows = api.mainPage.flatMap { section ->
             runCatching {
                 api.getMainPage(1, MainPageRequest(section.name, section.data, section.horizontalImages))
-                    ?.items.orEmpty().flatMap { list -> listOf(HomeRow(list.name, list.list.map(::card))) }
-            }.getOrNull()
-        }.flatten().filter { it.cards.isNotEmpty() }
+                    ?.items.orEmpty().map { list -> HomeRow(list.name, list.list.map(::card)) }
+            }.getOrElse { ErrorText.log("${api.name} home '${section.name}'", it); errors += ErrorText.of(it); emptyList() }
+        }.filter { it.cards.isNotEmpty() }
+        return HomeResult(rows, errors.distinct())
+    }
 
     suspend fun details(api: MainAPI, url: String): Details? = api.load(url)?.let(::toDetails)
 
