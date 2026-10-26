@@ -10,7 +10,11 @@ import com.lagradost.cloudstream4.desktop.ExtensionManager
 import com.lagradost.cloudstream4.desktop.UserData
 import com.lagradost.cloudstream4.desktop.UserDataStore
 import com.lagradost.cloudstream4.desktop.WatchStatus
+import com.lagradost.cloudstream4.desktop.SavedCard
 import com.lagradost.cloudstream4.desktop.catalog.Card
+import com.lagradost.cloudstream4.desktop.downloads.DownloadItem
+import com.lagradost.cloudstream4.desktop.downloads.DownloadManager
+import com.lagradost.cloudstream4.desktop.downloads.DownloadSource
 import com.lagradost.cloudstream4.desktop.catalog.Catalog
 import com.lagradost.cloudstream4.desktop.catalog.Details
 import com.lagradost.cloudstream4.desktop.catalog.EpisodeItem
@@ -32,7 +36,7 @@ enum class SettingsPage(val label: String) { Extensions("Extensions"), General("
 
 
 /** All UI state and actions in one place; screens only read fields and call functions (MVI-style single state holder). */
-class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), val userStore: UserDataStore = UserDataStore(), autoLoad: Boolean = true) {
+class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), val userStore: UserDataStore = UserDataStore(), autoLoad: Boolean = true, val downloads: DownloadManager = DownloadManager()) {
     var tab by mutableStateOf(Tab.Home)
     var settingsPage by mutableStateOf<SettingsPage?>(null)
     var details by mutableStateOf<Details?>(null)
@@ -63,10 +67,13 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     var linkChoice by mutableStateOf<LinkChoice?>(null)
     var linksLoading by mutableStateOf(false)
 
-    class LinkChoice(val episode: EpisodeItem, val links: Links)
+    class LinkChoice(val episode: EpisodeItem, val links: Links, val forDownload: Boolean = false)
+
+    var downloadItems by mutableStateOf(downloads.items.value)
 
     init {
         CommonActivity.toastListener = { message = it }
+        scope.launch(Dispatchers.Main) { downloads.items.collect { downloadItems = it } }
         if (autoLoad) scope.launch(Dispatchers.IO) {
             extensions.loadAll()
             withContext(Dispatchers.Main) { refreshProviders(); provider = user.lastProvider?.takeIf { it in providers } ?: providers.firstOrNull(); loadHome() }
@@ -168,7 +175,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         }
     }
 
-    fun play(episode: EpisodeItem) {
+    fun play(episode: EpisodeItem, forDownload: Boolean = false) {
         val card = detailsCard ?: return
         val api = Catalog.provider(card.apiName) ?: return
         linksLoading = true
@@ -179,7 +186,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
                 when {
                     links == null -> Unit
                     links.links.isEmpty() -> message = "No playable links found"
-                    else -> linkChoice = LinkChoice(episode, links)
+                    else -> linkChoice = LinkChoice(episode, links, forDownload)
                 }
             }
         }
@@ -188,6 +195,12 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     /** Plays [link] in mpv, resuming where the user left off and saving progress while it plays. */
     fun start(choice: LinkChoice, link: PlayLink) {
         val card = detailsCard ?: return
+        if (choice.forDownload) {
+            linkChoice = null
+            downloads.enqueue(SavedCard.of(card), choice.episode.name, choice.episode.data, DownloadSource(link.url, link.referer, link.headers, link.type, choice.links.subtitles.map { it.url }))
+            message = "Downloading ${choice.episode.name ?: card.name}"
+            return
+        }
         val title = listOfNotNull(card.name, choice.episode.name?.takeIf { it != card.name }).joinToString(" - ")
         val key = UserDataStore.progressKey(card, choice.episode.data)
         val resumeAt = user.progress[key]?.takeIf { !it.watched && it.positionMs > 10_000 }?.positionMs?.div(1000) ?: 0
@@ -205,6 +218,15 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
                     withContext(Dispatchers.Main) { user = saved }
                 }
             }.onFailure { fail(it.message ?: "Could not start the player") }
+        }
+    }
+
+    /** Opens a finished download in mpv. */
+    fun playDownload(item: DownloadItem) {
+        val file = downloads.fileOf(item)
+        scope.launch(Dispatchers.IO) {
+            runCatching { MpvPlayer.play(PlayLink("Download", item.title, file.absolutePath, "", emptyMap(), 0, "VIDEO"), emptyList(), item.title) }
+                .onFailure { fail(it.message ?: "Could not start the player") }
         }
     }
 

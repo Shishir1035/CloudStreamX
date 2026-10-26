@@ -5,6 +5,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import com.lagradost.cloudstream4.desktop.ExtensionManager
 import com.lagradost.cloudstream4.desktop.UserDataStore
+import com.lagradost.cloudstream4.desktop.downloads.DownloadManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +25,7 @@ class UiRenderTest {
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
             ExtensionManager(File(dir, "cfg"), File(dir, "plugins"), File(dir, "cache")),
             UserDataStore(File(dir, "user.json")),
+            downloads = DownloadManager({ File(dir, "dl") }, File(dir, "dl.json")),
         )
         val shots = System.getenv("UI_SHOTS")?.let(::File)?.also { it.mkdirs() }
         val scene = ImageComposeScene(1280, 800, Density(1f)) { App(model) }
@@ -49,6 +51,7 @@ class UiRenderTest {
             ExtensionManager(File(dir, "cfg"), File(dir, "plugins"), File(dir, "cache")),
             UserDataStore(File(dir, "user.json")),
             autoLoad = false,
+            downloads = DownloadManager({ File(dir, "dl") }, File(dir, "dl.json")),
         )
         DemoData.populate(model)
         val shots = System.getenv("UI_SHOTS")?.let(::File)?.also { it.mkdirs() }
@@ -72,6 +75,7 @@ class UiRenderTest {
             ExtensionManager(File(dir, "cfg"), File(dir, "plugins"), File(dir, "cache")),
             UserDataStore(File(dir, "user.json")),
             autoLoad = false,
+            downloads = DownloadManager({ File(dir, "dl") }, File(dir, "dl.json")),
         ).also { DemoData.populate(it) }
     }
 

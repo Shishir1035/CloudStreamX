@@ -181,6 +181,7 @@ private fun EpisodeRow(card: Card, ep: EpisodeItem, model: AppModel) {
             ep.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (progress?.watched == true) AppIcon(AppIcons.Check, tint = MaterialTheme.colorScheme.primary)
+        IconButton({ model.play(ep, forDownload = true) }) { AppIcon(AppIcons.Download) }
     }
 }
 
@@ -189,7 +190,7 @@ private fun SourceDialog(model: AppModel, choice: AppModel.LinkChoice) {
     AlertDialog(
         onDismissRequest = { model.linkChoice = null },
         confirmButton = { TextButton(onClick = { model.linkChoice = null }) { Text("Cancel") } },
-        title = { Text("Select source") },
+        title = { Text(if (choice.forDownload) "Download source" else "Select source") },
         text = {
             Column {
                 if (choice.links.subtitles.isNotEmpty()) Text("${choice.links.subtitles.size} subtitles will be loaded", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
