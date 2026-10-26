@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -31,9 +33,12 @@ fun App(model: AppModel) {
         LaunchedEffect(model.message) { model.message?.let { snackbar.showSnackbar(it); model.dismissMessage() } }
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->
             Row(Modifier.fillMaxSize().padding(padding)) {
-                NavigationRail(Modifier.fillMaxHeight().width(112.dp), header = { Text("CloudStream", modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.titleSmall) }) {
+                NavigationRail(Modifier.fillMaxHeight().width(88.dp), containerColor = MaterialTheme.colorScheme.surface) {
+                    Spacer(Modifier.height(8.dp))
                     Tab.entries.forEach { t ->
-                        NavigationRailItem(model.tab == t && model.detailsCard == null, { model.closeDetails(); model.tab = t }, icon = {}, label = { Text(t.label) }, alwaysShowLabel = true)
+                        val selected = model.tab == t && model.detailsCard == null
+                        NavigationRailItem(selected, { model.closeDetails(); model.tab = t; if (t == Tab.Settings) model.settingsPage = null },
+                            icon = { AppIcon(t.icon(selected)) }, label = { Text(t.label, style = MaterialTheme.typography.labelSmall) }, alwaysShowLabel = true)
                     }
                 }
                 Surface(Modifier.fillMaxSize()) {
@@ -41,11 +46,19 @@ fun App(model: AppModel) {
                         Tab.Home -> HomeScreen(model)
                         Tab.Search -> SearchScreen(model)
                         Tab.Library -> LibraryScreen(model)
-                        Tab.Extensions -> ExtensionsScreen(model)
+                        Tab.Downloads -> DownloadsScreen(model)
                         Tab.Settings -> SettingsScreen(model)
                     }
                 }
             }
         }
     }
+}
+
+private fun Tab.icon(selected: Boolean) = when (this) {
+    Tab.Home -> if (selected) AppIcons.HomeFilled else AppIcons.Home
+    Tab.Search -> AppIcons.Search
+    Tab.Library -> if (selected) AppIcons.LibraryFilled else AppIcons.Library
+    Tab.Downloads -> AppIcons.Download
+    Tab.Settings -> AppIcons.Settings
 }

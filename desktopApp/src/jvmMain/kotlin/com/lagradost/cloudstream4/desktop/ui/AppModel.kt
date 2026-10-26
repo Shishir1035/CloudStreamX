@@ -24,13 +24,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library"), Extensions("Extensions"), Settings("Settings") }
+enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library"), Downloads("Downloads"), Settings("Settings") }
+
+enum class SettingsPage(val label: String) { Extensions("Extensions"), General("General"), Player("Player"), Appearance("Appearance"), About("About") }
 
 data class SearchGroup(val provider: String, val cards: List<Card>)
 
 /** All UI state and actions in one place; screens only read fields and call functions (MVI-style single state holder). */
 class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), private val userStore: UserDataStore = UserDataStore()) {
     var tab by mutableStateOf(Tab.Home)
+    var settingsPage by mutableStateOf<SettingsPage?>(null)
     var details by mutableStateOf<Details?>(null)
     var detailsCard by mutableStateOf<Card?>(null)
     var detailsLoading by mutableStateOf(false)
