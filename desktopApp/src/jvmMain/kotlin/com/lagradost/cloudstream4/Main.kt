@@ -15,7 +15,14 @@ import com.lagradost.cloudstream4.generated.resources.default_icon
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-fun main() = application {
+fun main(args: Array<String>) {
+    if ("--selftest" in args) kotlin.system.exitProcess(com.lagradost.cloudstream4.desktop.SelfTest.run())
+    com.lagradost.cloudstream4.desktop.LogBuffer.install()
+    application { CloudStreamWindow() }
+}
+
+@androidx.compose.runtime.Composable
+private fun androidx.compose.ui.window.ApplicationScope.CloudStreamWindow() {
     val windowState = rememberWindowState(size = DpSize(1280.dp, 800.dp))
     Window(
         onCloseRequest = ::exitApplication,

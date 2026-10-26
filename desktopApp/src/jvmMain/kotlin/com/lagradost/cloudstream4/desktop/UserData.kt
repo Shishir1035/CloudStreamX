@@ -29,6 +29,10 @@ data class SavedCard(
 @Serializable
 data class Bookmark(val card: SavedCard, val status: String, val at: Long)
 
+/** A title the user follows; [knownEpisodes] is how many episodes existed when last checked. */
+@Serializable
+data class Subscription(val card: SavedCard, val knownEpisodes: Int)
+
 @Serializable
 data class WatchedEntry(val card: SavedCard, val episodeName: String?, val episodeData: String, val at: Long)
 
@@ -44,6 +48,7 @@ data class UserData(
     val lastProvider: String? = null,
     val favorites: List<SavedCard> = emptyList(),
     val bookmarks: List<Bookmark> = emptyList(),
+    val subscriptions: List<Subscription> = emptyList(),
     /** Newest first, one entry per title. */
     val history: List<WatchedEntry> = emptyList(),
     val progress: Map<String, Progress> = emptyMap(),
@@ -51,6 +56,7 @@ data class UserData(
     val searchHistory: List<String> = emptyList(),
 ) {
     fun statusOf(card: Card) = WatchStatus.of(bookmarks.firstOrNull { it.card.url == card.url && it.card.apiName == card.apiName }?.status)
+    fun isSubscribed(card: Card) = subscriptions.any { it.card.url == card.url && it.card.apiName == card.apiName }
     fun isFavorite(card: Card) = favorites.any { it.url == card.url && it.apiName == card.apiName }
 }
 
@@ -72,6 +78,15 @@ class UserDataStore(file: File = File(AppDirs.configDir, "user-data.json")) {
         val saved = SavedCard.of(card)
         val rest = d.bookmarks.filterNot { it.card.sameTitle(saved) }
         d.copy(bookmarks = if (status == WatchStatus.None) rest else rest + Bookmark(saved, status.name, System.currentTimeMillis()))
+    }
+
+    fun toggleSubscription(card: Card, episodeCount: Int): UserData = store.update { d ->
+        val saved = SavedCard.of(card)
+        if (d.isSubscribed(card)) d.copy(subscriptions = d.subscriptions.filterNot { it.card.sameTitle(saved) }) else d.copy(subscriptions = d.subscriptions + Subscription(saved, episodeCount))
+    }
+
+    fun updateKnownEpisodes(card: SavedCard, count: Int): UserData = store.update { d ->
+        d.copy(subscriptions = d.subscriptions.map { if (it.card.sameTitle(card)) it.copy(knownEpisodes = count) else it })
     }
 
     fun recordWatched(card: Card, episodeName: String?, episodeData: String): UserData = store.update { d ->

@@ -50,4 +50,13 @@ class UserDataStoreTest {
         assertEquals(listOf("A", "b"), s.read().searchHistory)
         assertEquals(listOf("A"), s.removeSearch("b").searchHistory)
     }
+
+    @Test
+    fun subscriptionsTrackKnownEpisodes() {
+        val s = UserDataStore(File(createTempDirectory("ud").toFile(), "d.json"))
+        val c = card("a")
+        assertEquals(true, s.toggleSubscription(c, 10).isSubscribed(c))
+        assertEquals(12, s.updateKnownEpisodes(SavedCard.of(c), 12).subscriptions.single().knownEpisodes)
+        assertEquals(false, s.toggleSubscription(c, 12).isSubscribed(c))
+    }
 }

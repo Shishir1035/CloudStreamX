@@ -91,11 +91,14 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         if (autoLoad) scope.launch(Dispatchers.IO) {
             extensions.loadAll()
             if (prefs[Settings.AutoUpdateExtensions]) updateExtensions(silent = true)
+            withContext(Dispatchers.Main) { checkSubscriptionsLater() }
             withContext(Dispatchers.Main) { refreshProviders(); provider = user.lastProvider?.takeIf { it in providers } ?: providers.firstOrNull(); loadHome() }
         }
     }
 
     /** Installs newer versions of every installed extension; reports how many were updated. */
+    private fun checkSubscriptionsLater() { scope.launch(Dispatchers.Main) { kotlinx.coroutines.delay(1500); checkSubscriptions() } }
+
     fun updateExtensions(silent: Boolean = false) {
         val work = {
             val pending = runCatching { extensions.updates() }.getOrDefault(emptyList())
@@ -190,6 +193,28 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     fun toggleFavorite(card: Card) { user = userStore.toggleFavorite(card) }
 
     fun isFavorite(card: Card) = user.isFavorite(card)
+
+    fun isSubscribed(card: Card) = user.isSubscribed(card)
+
+    fun toggleSubscription(card: Card) {
+        val count = details?.takeIf { it.url == card.url }?.episodes?.size ?: 0
+        user = userStore.toggleSubscription(card, count)
+        message = if (user.isSubscribed(card)) "Subscribed: you'll be told about new episodes of ${card.name}" else "Unsubscribed"
+    }
+
+    /** Looks for new episodes of subscribed titles and reports them; runs in the background at startup. */
+    fun checkSubscriptions() {
+        scope.launch(Dispatchers.IO) {
+            val fresh = mutableListOf<String>()
+            for (sub in userStore.read().subscriptions) {
+                val api = Catalog.provider(sub.card.apiName) ?: continue
+                val count = runCatching { Catalog.details(api, sub.card.url)?.episodes?.size }.getOrNull() ?: continue
+                if (count > sub.knownEpisodes) fresh += "${sub.card.name} (+${count - sub.knownEpisodes})"
+                if (count != sub.knownEpisodes) userStore.updateKnownEpisodes(sub.card, count)
+            }
+            withContext(Dispatchers.Main) { user = userStore.read(); if (fresh.isNotEmpty()) message = "New episodes: ${fresh.joinToString()}" }
+        }
+    }
 
     /** Progress for one episode of the open title, or null if never started. */
     fun progressOf(card: Card, episode: EpisodeItem) = user.progress[UserDataStore.progressKey(card, episode.data)]

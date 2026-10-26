@@ -103,6 +103,7 @@ private fun DetailsBody(card: Card, d: Details, model: AppModel) {
                             }
                             BookmarkMenu(model, card)
                             IconButton({ model.toggleFavorite(card) }) { AppIcon(if (model.isFavorite(card)) AppIcons.Favorite else AppIcons.FavoriteOutline, tint = if (model.isFavorite(card)) Color(0xFFFF5252) else LocalContentColorFallback()) }
+                            if (!d.isSingle) IconButton({ model.toggleSubscription(card) }) { AppIcon(AppIcons.Notifications, tint = if (model.isSubscribed(card)) MaterialTheme.colorScheme.primary else LocalContentColorFallback()) }
                             IconButton({ model.share(card) }) { AppIcon(AppIcons.Share) }
                             d.trailers.firstOrNull()?.takeIf { model.prefs[Settings.ShowTrailers] }?.let { t -> OutlineIconButton(AppIcons.Play, "Trailer", { model.playTrailer(t) }) }
                         }
