@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lagradost.cloudstream3.CommonActivity
+import com.lagradost.cloudstream3.plugins.RepositoryManager
+import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
 import com.lagradost.cloudstream4.desktop.Backup
 import com.lagradost.cloudstream4.desktop.BackupFormat
 import com.lagradost.cloudstream4.desktop.ExtensionManager
@@ -91,6 +93,10 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
 
     init {
         CommonActivity.toastListener = { message = it }
+        RepositoryManager.host = object : RepositoryManager.Host {
+            override fun repositories() = extensions.repositories().map { RepositoryData(it.iconUrl, it.name, it.url, it.description) }
+            override fun add(url: String) = (extensions.addRepository(url) != null).also { scope.launch(Dispatchers.Main) { message = if (it) "Repository added" else "Could not add repository" } }
+        }
         Http.rewrite = { url -> if (prefs[Settings.JsDelivrProxy]) Http.toJsDelivr(url) else url }
         scope.launch(Dispatchers.Main) { downloads.items.collect { downloadItems = it } }
         if (autoLoad) scope.launch(Dispatchers.IO) {

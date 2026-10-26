@@ -1,8 +1,8 @@
 package com.lagradost.cloudstream4.desktop.compat
 
-import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Resources
+import androidx.appcompat.app.AppCompatActivity
 import com.lagradost.cloudstream4.desktop.AppDirs
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -69,8 +69,8 @@ class JsonSharedPreferences(private val file: File) : SharedPreferences {
     }
 }
 
-/** The Context handed to plugins: prefs, files and cache map onto the app's data folders. */
-class DesktopContext(private val prefsDir: File = File(AppDirs.configDir, "prefs")) : Context() {
+/** The Context handed to plugins (an Activity too, since many extensions cast it): prefs, files and cache map onto the app's data folders. */
+class DesktopContext(private val prefsDir: File = File(AppDirs.configDir, "prefs")) : AppCompatActivity() {
     private val prefs = HashMap<String, JsonSharedPreferences>()
     private val resources = Resources()
 

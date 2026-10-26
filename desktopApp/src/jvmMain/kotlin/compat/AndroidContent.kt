@@ -40,6 +40,10 @@ abstract class Context {
     abstract fun getResources(): Resources
     open fun getApplicationContext(): Context = this
     open fun getString(resId: Int): String = getResources().getString(resId)
+    /** Intents with ACTION_VIEW open the default browser; others are ignored. */
+    open fun startActivity(intent: Intent) {
+        if (intent.getAction() == Intent.ACTION_VIEW) intent.getData()?.toString()?.let { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(it)) } }
+    }
     open fun getClassLoader(): ClassLoader = javaClass.classLoader
 
     companion object {

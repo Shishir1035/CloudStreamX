@@ -47,4 +47,17 @@ class AndroidCompatTest {
         assertEquals("the site took too long to answer", com.lagradost.cloudstream4.desktop.catalog.ErrorText.of(java.net.SocketTimeoutException()))
         assertEquals("boom", com.lagradost.cloudstream4.desktop.catalog.ErrorText.of(IllegalStateException("boom")))
     }
+
+    @Test
+    fun pluginContextIsAnActivityAndStubLoaderFillsGaps() {
+        val ctx = com.lagradost.cloudstream4.desktop.compat.DesktopContext(java.io.File(kotlin.io.path.createTempDirectory("ctx").toFile(), "p"))
+        assertEquals(true, (ctx as Any) is androidx.appcompat.app.AppCompatActivity)
+        val loader = com.lagradost.cloudstream4.desktop.plugins.AndroidStubLoader(javaClass.classLoader)
+        val linear = loader.loadClass("android.widget.LinearLayout")
+        assertEquals("android.view.ViewGroup", linear.superclass.name)
+        assertEquals(true, loader.loadClass("android.view.View\$OnClickListener").isInterface)
+        assertEquals("android.view.View", loader.loadClass("android.widget.CheckBox").superclass.superclass.superclass.superclass.name)
+        // Real compat classes win over stubs
+        assertEquals(android.net.Uri::class.java, loader.loadClass("android.net.Uri"))
+    }
 }

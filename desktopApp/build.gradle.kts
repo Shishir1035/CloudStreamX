@@ -35,6 +35,8 @@ kotlin {
             implementation("de.femtopedia.dex2jar:dex-translator:2.4.38")
             // Native window handle of the video surface, so mpv can render inside the app window
             implementation("net.java.dev.jna:jna:5.14.0")
+            // Same OkHttp the provider network layer uses, for the Cloudflare interceptor extensions reference
+            implementation("com.squareup.okhttp3:okhttp:5.3.2")
         }
         jvmTest.dependencies {
             implementation(libs.kotlin.test)

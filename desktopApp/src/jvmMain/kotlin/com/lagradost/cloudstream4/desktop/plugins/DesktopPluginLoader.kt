@@ -3,6 +3,7 @@ package com.lagradost.cloudstream4.desktop.plugins
 import android.content.Context
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.CloudStreamApp
+import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.utils.extractorApis
@@ -17,15 +18,17 @@ class DesktopPluginLoader(private val cacheDir: File, private val context: Conte
     class Loaded(val manifest: BasePlugin.Manifest, val plugin: BasePlugin, val loader: URLClassLoader)
 
     private val loaded = HashMap<String, Loaded>()
+    private val stubs = AndroidStubLoader(javaClass.classLoader)
 
     @Synchronized
     fun load(cs3: File): Loaded = loaded.getOrPut(cs3.absolutePath) {
         val manifest = readManifest(cs3)
         val className = manifest.pluginClassName ?: error("No pluginClassName in ${cs3.name}")
-        val loader = URLClassLoader(arrayOf(DexConverter.toJar(cs3, cacheDir).toURI().toURL()), javaClass.classLoader)
+        val loader = URLClassLoader(arrayOf(DexConverter.toJar(cs3, cacheDir).toURI().toURL()), stubs)
         val plugin = loader.loadClass(className).getDeclaredConstructor().newInstance() as BasePlugin
         plugin.filename = cs3.absolutePath
         CloudStreamApp.context = context
+        CommonActivity.activity = context as? android.app.Activity
         if (plugin is Plugin) plugin.load(context) else plugin.load()
         Loaded(manifest, plugin, loader)
     }
