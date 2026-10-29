@@ -1,5 +1,10 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import java.nio.file.Files as NioFiles
+import java.nio.file.StandardCopyOption
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -45,6 +50,47 @@ kotlin {
     }
 }
 
+// Libraries :shared pulls in that the desktop app never loads: Coil image loading (and the Ktor HTTP client it
+// brings) and Compose preview tooling. Extensions do not use them either (the Android app ships no Ktor client).
+configurations.matching { it.name == "jvmRuntimeClasspath" }.configureEach {
+    exclude(group = "io.coil-kt.coil3")
+    exclude(module = "ui-tooling-desktop")
+    exclude(module = "ui-tooling-data-desktop")
+}
+
+// JVM settings for the packaged app: short GC pauses keep scrolling smooth; System.gc() (called by some libraries)
+// must not trigger a stop-the-world full collection.
+val appJvmArgs = listOf(
+    "--enable-native-access=ALL-UNNAMED", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=10",
+    "-XX:+ExplicitGCInvokesConcurrent", "-XX:MetaspaceSize=96m",
+)
+
+/**
+ * Rewrites every jar under [dir] with its entries stored instead of deflated. Jars are zip files, and an already
+ * compressed jar barely shrinks again inside an xz/7z package; stored jars let the package compressor work on the
+ * class files themselves (roughly halves the download). Java reads stored jars just as well (slightly faster).
+ */
+fun storeJarsIn(dir: File) {
+    dir.walkTopDown().filter { it.isFile && it.extension == "jar" }.forEach { jar ->
+        val tmp = File(jar.path + ".tmp")
+        ZipFile(jar).use { zin ->
+            ZipOutputStream(tmp.outputStream().buffered()).use { zout ->
+                for (e in zin.entries()) {
+                    val bytes = if (e.isDirectory) ByteArray(0) else zin.getInputStream(e).use { it.readBytes() }
+                    val entry = ZipEntry(e.name).apply {
+                        method = ZipEntry.STORED
+                        size = bytes.size.toLong(); compressedSize = bytes.size.toLong()
+                        crc = CRC32().apply { update(bytes) }.value
+                        time = e.time
+                    }
+                    zout.putNextEntry(entry); zout.write(bytes); zout.closeEntry()
+                }
+            }
+        }
+        NioFiles.move(tmp.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
 // java.lang.System::load has been called by org.jetbrains.skiko.LibraryLoader in an unnamed module
 tasks.withType<JavaExec> {
     jvmArgs("--enable-native-access=ALL-UNNAMED")
@@ -59,6 +105,7 @@ compose.resources {
 compose.desktop {
     application {
         mainClass = "com.lagradost.cloudstream4.MainKt"
+        jvmArgs += appJvmArgs
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "CloudStream"
@@ -91,10 +138,17 @@ compose.desktop {
 }
 // Portable Linux build: the self-contained app folder (bundled Java runtime) as a tar.xz.
 // Uses the system tar so permissions (the launcher's execute bit) are preserved exactly.
+val storeLinuxJars by tasks.registering {
+    dependsOn("createDistributable")
+    val appDir = layout.buildDirectory.dir("compose/binaries/main/app/CloudStream/lib/app").map { it.asFile }
+    notCompatibleWithConfigurationCache("rewrites jars in place")
+    doLast { storeJarsIn(appDir.get()) }
+}
+
 tasks.register<Exec>("packageLinuxTarball") {
     group = "distribution"
     description = "Packages the Linux app image as CloudStream-linux-x64.tar.xz"
-    dependsOn("createDistributable")
+    dependsOn(storeLinuxJars)
     val out = layout.buildDirectory.file("distributions/CloudStream-linux-x64.tar.xz")
     val src = layout.buildDirectory.dir("compose/binaries/main/app")
     environment("XZ_OPT", "-9e -T0")
@@ -135,7 +189,8 @@ val downloadWindowsJmods by tasks.registering {
 fun jlinkArgs(jmods: File, out: File) = listOf(
     File(localJdk, "bin/jlink").absolutePath, "--module-path", jmods.absolutePath,
     "--add-modules", runtimeModules.joinToString(","), "--output", out.absolutePath,
-    "--strip-debug", "--no-header-files", "--no-man-pages", "--compress=2",
+    // No --compress: the 7z installer compresses raw modules far better than jlink's zip does
+    "--strip-debug", "--no-header-files", "--no-man-pages",
 )
 
 val jlinkWindowsRuntime by tasks.registering(Exec::class) {
@@ -189,6 +244,9 @@ val stageWindowsApp by tasks.registering(Sync::class) {
     // mpv is the video player; shipping it means nothing else has to be installed
     into("mpv") { from(winBuildDir.map { it.dir("mpv") }); exclude("installer/**", "doc/**") }
     from(project.file("src/windows-launcher")) { into("") }
+    val stagedLib = winBuildDir.map { it.dir("CloudStream/lib").asFile }
+    notCompatibleWithConfigurationCache("rewrites jars in place")
+    doLast { storeJarsIn(stagedLib.get()) }
 }
 
 tasks.register<Zip>("packageWindowsZip") {
@@ -240,5 +298,25 @@ tasks.register("packageWindowsInstaller") {
         }
         archive.delete()
         println("Built ${exe.absolutePath} (${exe.length() / 1024 / 1024} MB)")
+    }
+}
+
+// The deb from jpackage contains compressed jars; rebuild it with stored jars and maximum xz compression.
+tasks.register("packageLinuxDeb") {
+    group = "distribution"
+    description = "Builds a smaller cloudstream .deb (stored jars, xz -9)"
+    dependsOn("packageDeb")
+    notCompatibleWithConfigurationCache("runs dpkg-deb")
+    val debDir = layout.buildDirectory.dir("compose/binaries/main/deb").map { it.asFile }
+    val outDir = layout.buildDirectory.dir("distributions").map { it.asFile }
+    doLast {
+        val deb = debDir.get().listFiles { f -> f.extension == "deb" }!!.single()
+        val work = File(temporaryDir, "deb").also { it.deleteRecursively() }
+        fun run(vararg cmd: String) = check(ProcessBuilder(*cmd).inheritIO().start().waitFor() == 0) { "failed: ${cmd.joinToString(" ")}" }
+        run("dpkg-deb", "-R", deb.absolutePath, work.absolutePath)
+        storeJarsIn(work.resolve("opt"))
+        val out = File(outDir.get().also { it.mkdirs() }, deb.name)
+        run("dpkg-deb", "--root-owner-group", "-Zxz", "-z9", "-b", work.absolutePath, out.absolutePath)
+        println("Built ${out.absolutePath} (${out.length() / 1024 / 1024} MB)")
     }
 }
