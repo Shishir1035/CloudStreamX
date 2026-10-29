@@ -52,8 +52,14 @@ enum class SettingsPage(val label: String) { General("General"), Player("Player"
 class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManager = ExtensionManager(), val userStore: UserDataStore = UserDataStore(), autoLoad: Boolean = true,
     val prefs: Prefs = Prefs(),
     val downloads: DownloadManager = DownloadManager({ downloadFolder(prefs) }, parallel = prefs[Settings.ParallelDownloads]),
+    /** Only the real app's model wires itself into process-wide hooks (toasts, repo bridge, url rewrite). */
+    globalHooks: Boolean = autoLoad,
 ) {
     var tab by mutableStateOf(Tab.Home)
+    /** Scroll positions live here so they survive tab switches (and so the perf harness can drive them). */
+    val homeListState = androidx.compose.foundation.lazy.LazyListState()
+    val searchGridState = androidx.compose.foundation.lazy.grid.LazyGridState()
+    var detailsListState by mutableStateOf(androidx.compose.foundation.lazy.LazyListState())
     var settingsPage by mutableStateOf<SettingsPage?>(null)
     var details by mutableStateOf<Details?>(null)
     var detailsCard by mutableStateOf<Card?>(null)
@@ -107,12 +113,14 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     var downloadItems by mutableStateOf(downloads.items.value)
 
     init {
-        CommonActivity.toastListener = { message = it }
-        RepositoryManager.host = object : RepositoryManager.Host {
-            override fun repositories() = extensions.repositories().map { RepositoryData(it.iconUrl, it.name, it.url, it.description) }
-            override fun add(url: String) = (extensions.addRepository(url) != null).also { scope.launch(Dispatchers.Main) { message = if (it) "Repository added" else "Could not add repository" } }
+        if (globalHooks) {
+            CommonActivity.toastListener = { message = it }
+            RepositoryManager.host = object : RepositoryManager.Host {
+                override fun repositories() = extensions.repositories().map { RepositoryData(it.iconUrl, it.name, it.url, it.description) }
+                override fun add(url: String) = (extensions.addRepository(url) != null).also { scope.launch(Dispatchers.Main) { message = if (it) "Repository added" else "Could not add repository" } }
+            }
+            Http.rewrite = { url -> if (prefs[Settings.JsDelivrProxy]) Http.toJsDelivr(url) else url }
         }
-        Http.rewrite = { url -> if (prefs[Settings.JsDelivrProxy]) Http.toJsDelivr(url) else url }
         scope.launch(Dispatchers.Main) { downloads.items.collect { downloadItems = it } }
         if (autoLoad) scope.launch(Dispatchers.IO) {
             pluginErrors = extensions.loadAll().filterValues { it != null }.entries.associate { (p, t) -> ErrorText.log("loading ${p.name}", t!!); p.internalName to ErrorText.of(t) }
@@ -218,7 +226,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
     fun clearSearchHistory() { user = userStore.clearSearches() }
 
     fun open(card: Card) {
-        detailsCard = card; details = null; detailsLoading = true
+        detailsCard = card; details = null; detailsLoading = true; detailsListState = androidx.compose.foundation.lazy.LazyListState()
         val api = Catalog.provider(card.apiName) ?: run { fail("Provider ${card.apiName} is not installed"); detailsLoading = false; return }
         scope.launch(Dispatchers.IO) {
             val d = runCatching { Catalog.details(api, card.url) }.getOrElse { fail("Failed to load: ${it.message}"); null }

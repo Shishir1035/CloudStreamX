@@ -79,7 +79,7 @@ private fun DetailsBody(card: Card, d: Details, model: AppModel) {
     val resume = model.resumeEpisode(card, d.episodes)
     val resumeProgress = resume?.let { model.progressOf(card, it) }
 
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = model.detailsListState) {
         item {
             Box(Modifier.fillMaxWidth()) {
                 RemoteImage(d.backdropUrl ?: d.posterUrl, Modifier.fillMaxWidth().height(420.dp), d.posterHeaders, maxSize = 1400)

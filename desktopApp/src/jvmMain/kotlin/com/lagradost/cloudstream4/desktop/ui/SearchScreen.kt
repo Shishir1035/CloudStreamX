@@ -66,7 +66,7 @@ fun SearchScreen(model: AppModel) {
             else -> {
                 val shown = model.searchResults.filter { model.searchTypes.isEmpty() || it.type in model.searchTypes }.distinctBy { it.apiName + it.url }
                 if (shown.isEmpty() && model.searchPending == 0) EmptyHint("No results for \"${model.searchedQuery}\".")
-                else LazyVerticalGrid(GridCells.Adaptive(PosterWidth), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                else LazyVerticalGrid(GridCells.Adaptive(PosterWidth), Modifier.fillMaxSize(), state = model.searchGridState, contentPadding = PaddingValues(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(shown, key = { it.apiName + it.url }) { PosterCard(it, { model.open(it) }) }
                 }
             }

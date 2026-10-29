@@ -18,6 +18,7 @@ import org.jetbrains.compose.resources.stringResource
 fun main(args: Array<String>) {
     if ("--selftest" in args) kotlin.system.exitProcess(com.lagradost.cloudstream4.desktop.SelfTest.run())
     com.lagradost.cloudstream4.desktop.LogBuffer.install()
+    if (System.getenv("CLOUDSTREAM_NO_WARMUP") == null) com.lagradost.cloudstream4.desktop.ui.UiWarmup.start()
     application { CloudStreamWindow() }
 }
 
@@ -34,5 +35,6 @@ private fun androidx.compose.ui.window.ApplicationScope.CloudStreamWindow() {
         val model = androidx.compose.runtime.remember { AppModel(scope) }
         androidx.compose.runtime.LaunchedEffect(model.fullscreen) { windowState.placement = if (model.fullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating }
         App(model)
+        if (com.lagradost.cloudstream4.desktop.ui.PerfHarness.enabled) com.lagradost.cloudstream4.desktop.ui.PerfHarness.Run(model, window)
     }
 }

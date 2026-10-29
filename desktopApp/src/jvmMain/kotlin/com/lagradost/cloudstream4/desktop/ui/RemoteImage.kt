@@ -70,7 +70,7 @@ private object ImageCache {
 /** @param maxSize longest side in pixels to keep: about 2x the display size for posters, 1400 for full-width backdrops. */
 @Composable
 fun RemoteImage(url: String?, modifier: Modifier = Modifier, headers: Map<String, String>? = null, contentScale: ContentScale = ContentScale.Crop, maxSize: Int = 420) {
-    val image by produceState<ImageBitmap?>(null, url, maxSize) { value = url?.takeIf { it.startsWith("http") }?.let { ImageCache.load(it, headers, maxSize) } }
+    val image by produceState<ImageBitmap?>(null, url, maxSize) { value = url?.takeIf { it.startsWith("http") && System.getenv("CLOUDSTREAM_PERF_NOIMAGES") == null }?.let { ImageCache.load(it, headers, maxSize) } }
     val loaded = image
     if (loaded != null) Image(loaded, null, modifier, contentScale = contentScale)
     else Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))

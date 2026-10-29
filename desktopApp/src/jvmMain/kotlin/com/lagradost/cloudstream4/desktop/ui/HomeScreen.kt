@@ -49,7 +49,7 @@ fun HomeScreen(model: AppModel) {
         when {
             model.providers.isEmpty() && model.user.history.isEmpty() && model.user.bookmarks.isEmpty() ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EmptyHint("No extensions installed yet.\nOpen Settings → Extensions, add a repository and install a provider.") }
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = model.homeListState) {
                 if (model.prefs[Settings.HeroBanner]) item { Hero(model) } else item { Box(Modifier.height(72.dp)) }
                 if (model.user.history.isNotEmpty()) item { ContinueWatching(model) }
                 if (model.user.bookmarks.isNotEmpty()) item { Bookmarks(model) }
