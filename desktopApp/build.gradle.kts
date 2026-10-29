@@ -320,3 +320,69 @@ tasks.register("packageLinuxDeb") {
         println("Built ${out.absolutePath} (${out.length() / 1024 / 1024} MB)")
     }
 }
+
+// "Lite" deb: no bundled Java runtime. apt installs the distro's Java (17+) and mpv as dependencies, so the
+// package itself only holds the app's jars (stored, then xz-compressed by dpkg-deb).
+tasks.register("packageLinuxDebLite") {
+    group = "distribution"
+    description = "Builds cloudstream-lite .deb that uses the system Java and mpv"
+    dependsOn("jvmJar")
+    notCompatibleWithConfigurationCache("runs dpkg-deb")
+    val jars = kotlin.jvm().compilations.getByName("main").runtimeDependencyFiles
+    val appJar = tasks.named("jvmJar").map { it.outputs.files.singleFile }
+    val icon = project.file("src/desktop-icons/icon-linux.png")
+    val outDir = layout.buildDirectory.dir("distributions").map { it.asFile }
+    val version = "1.0.0"
+    val jvmArgs = appJvmArgs.joinToString(" ")
+    doLast {
+        val root = File(temporaryDir, "root").also { it.deleteRecursively() }
+        val lib = File(root, "usr/lib/cloudstream/lib").also { it.mkdirs() }
+        (jars.files + appJar.get()).filter { it.isFile && it.extension == "jar" }.forEach { it.copyTo(File(lib, it.name), overwrite = true) }
+        storeJarsIn(lib)
+        File(root, "usr/bin/cloudstream").apply {
+            parentFile.mkdirs()
+            writeText("""
+                |#!/bin/sh
+                |# CloudStream (lite): runs on the system Java 17+ (JAVA_HOME or java on PATH)
+                |JAVA="java"
+                |[ -n "${'$'}JAVA_HOME" ] && JAVA="${'$'}JAVA_HOME/bin/java"
+                |exec "${'$'}JAVA" $jvmArgs -cp "/usr/lib/cloudstream/lib/*" com.lagradost.cloudstream4.MainKt "${'$'}@"
+                |""".trimMargin())
+            setExecutable(true, false)
+        }
+        icon.copyTo(File(root, "usr/share/icons/hicolor/192x192/apps/cloudstream.png").also { it.parentFile.mkdirs() }, overwrite = true)
+        File(root, "usr/share/applications/cloudstream.desktop").apply {
+            parentFile.mkdirs()
+            writeText("[Desktop Entry]\nType=Application\nName=CloudStream\nComment=Stream movies, series and anime\nExec=cloudstream\nIcon=cloudstream\nTerminal=false\nCategories=AudioVideo;Video;Player;\n")
+        }
+        val sizeKb = root.walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1024
+        File(root, "DEBIAN/control").apply {
+            parentFile.mkdirs()
+            writeText("""
+                |Package: cloudstream-lite
+                |Version: $version
+                |Architecture: amd64
+                |Maintainer: cloudstream-desktop@localhost
+                |Installed-Size: $sizeKb
+                |Depends: default-jre (>= 2:1.17) | openjdk-21-jre | openjdk-17-jre, mpv
+                |Conflicts: cloudstream
+                |Replaces: cloudstream
+                |Section: video
+                |Priority: optional
+                |Description: CloudStream desktop (uses the system Java runtime)
+                | Streams movies, series and anime through community extensions. This build relies on the
+                | distribution's Java and mpv packages instead of bundling them.
+                |""".trimMargin())
+        }
+        val out = File(outDir.get().also { it.mkdirs() }, "cloudstream-lite_${version}_amd64.deb")
+        check(ProcessBuilder("dpkg-deb", "--root-owner-group", "-Zxz", "-z9", "-b", root.absolutePath, out.absolutePath).inheritIO().start().waitFor() == 0) { "dpkg-deb failed" }
+        println("Built ${out.absolutePath} (${out.length() / 1024 / 1024} MB)")
+    }
+}
+
+// Same bytecode target as :library, so the app runs on any Java 17+ runtime (the bundled Windows runtime and the
+// distro Java used by the lite deb are 17); without this it followed the build JDK (21) and could not start there.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(libs.versions.jvmTarget.get())) }
+}
+

@@ -64,3 +64,10 @@ compose.resources {
     packageOfResClass = "com.lagradost.cloudstream4.generated.resources"
     generateResClass = auto
 }
+
+// Same bytecode target as :library, so the app runs on any Java 17+ runtime (the bundled Windows runtime and the
+// distro Java used by the lite deb are 17); without this it followed the build JDK (21) and could not start there.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(libs.versions.jvmTarget.get())) }
+}
+
