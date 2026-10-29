@@ -6,7 +6,7 @@ import java.util.zip.ZipFile
 
 /** Turns the Dalvik bytecode inside a `.cs3` plugin into a plain JVM jar, cached next to the plugin. */
 object DexConverter {
-    private const val CONVERTER_VERSION = 2
+    private const val CONVERTER_VERSION = 3
 
     /** Returns the converted jar, reusing the cache while the `.cs3` file has not changed. */
     fun toJar(cs3: File, cacheDir: File): File {
@@ -22,6 +22,7 @@ object DexConverter {
         val tmp = File(cacheDir, "${jar.name}.tmp")
         // Keep names exactly as compiled: Kotlin uses "-" in names (e.g. Result.constructor-impl) and renaming breaks those calls
         Dex2jar.from(dex).skipDebug().dontSanitizeNames(true).to(tmp.toPath())
+        LocalClassFixer.fix(tmp)
         tmp.renameTo(jar)
         return jar
     }
