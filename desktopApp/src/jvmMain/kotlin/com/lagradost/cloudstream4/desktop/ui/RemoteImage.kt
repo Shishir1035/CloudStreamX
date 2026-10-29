@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream4.desktop.ui
 
+import com.lagradost.cloudstream4.desktop.repo.safeUri
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -48,7 +50,7 @@ private object ImageCache {
         return gate.withPermit {
             cached(key) ?: withContext(Dispatchers.IO) {
                 runCatching {
-                    val req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "CloudStream-Desktop")
+                    val req = HttpRequest.newBuilder(safeUri(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "CloudStream-Desktop")
                     headers?.forEach { (k, v) -> runCatching { req.header(k, v) } }
                     val body = client.send(req.build(), HttpResponse.BodyHandlers.ofByteArray()).body()
                     shrink(SkiaImage.makeFromEncoded(body), maxSize).toComposeImageBitmap().also { store(key, it) }

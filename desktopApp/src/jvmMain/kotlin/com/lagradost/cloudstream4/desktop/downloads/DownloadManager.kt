@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream4.desktop.downloads
 
+import com.lagradost.cloudstream4.desktop.repo.safeUri
+
 import com.lagradost.cloudstream4.desktop.AppDirs
 import com.lagradost.cloudstream4.desktop.JsonStore
 import com.lagradost.cloudstream4.desktop.SavedCard
@@ -83,7 +85,7 @@ class DownloadManager(
         val target = fileOf(item).also { it.parentFile.mkdirs() }
         val part = File(target.path + ".part")
         val have = if (part.exists()) part.length() else 0L
-        val req = HttpRequest.newBuilder(URI.create(item.source.url)).header("User-Agent", "CloudStream-Desktop")
+        val req = HttpRequest.newBuilder(safeUri(item.source.url)).header("User-Agent", "CloudStream-Desktop")
         if (item.source.referer.isNotBlank()) req.header("Referer", item.source.referer)
         item.source.headers.forEach { (k, v) -> if (!k.equals("host", true) && !k.equals("content-length", true)) runCatching { req.header(k, v) } }
         if (have > 0) req.header("Range", "bytes=$have-")

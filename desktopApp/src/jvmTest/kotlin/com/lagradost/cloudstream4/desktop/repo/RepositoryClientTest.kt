@@ -33,4 +33,11 @@ class RepositoryClientTest {
         assertTrue(plugins.any { it.plugin.internalName == "YoutubeProvider" }, "got ${plugins.map { it.plugin.internalName }}")
         assertTrue(plugins.all { it.plugin.url.endsWith(".cs3") })
     }
+
+    @Test
+    fun safeUriEncodesSpacesButKeepsEscapes() {
+        assertEquals("https://h/b/CNC%20Verse.cs3", safeUri("https://h/b/CNC Verse.cs3").toString())
+        assertEquals("https://h/a%20b?q=1&x=%7C", safeUri("https://h/a%20b?q=1&x=|").toString())
+        assertEquals("https://h/caf%C3%A9", safeUri("https://h/café").toString())
+    }
 }

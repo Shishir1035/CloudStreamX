@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream4.desktop.downloads
 
+import com.lagradost.cloudstream4.desktop.repo.safeUri
+
 import java.io.File
 import java.io.OutputStream
 import java.net.URI
@@ -19,14 +21,14 @@ class HlsDownloader(private val headers: Map<String, String>, private val client
     private class Segment(val uri: String, val sequence: Long, val key: Key?)
 
     private fun get(url: String): ByteArray {
-        val req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).header("User-Agent", "CloudStream-Desktop")
+        val req = HttpRequest.newBuilder(safeUri(url)).timeout(Duration.ofSeconds(60)).header("User-Agent", "CloudStream-Desktop")
         headers.forEach { (k, v) -> if (!k.equals("host", true) && !k.equals("content-length", true)) runCatching { req.header(k, v) } }
         val res = client.send(req.build(), HttpResponse.BodyHandlers.ofByteArray())
         check(res.statusCode() in 200..299) { "HTTP ${res.statusCode()} for $url" }
         return res.body()
     }
 
-    private fun resolve(base: String, ref: String) = URI.create(base).resolve(ref).toString()
+    private fun resolve(base: String, ref: String) = safeUri(base).resolve(safeUri(ref)).toString()
 
     /** Follows a master playlist to its highest-bandwidth media playlist. */
     private fun mediaPlaylist(url: String): Pair<String, String> {

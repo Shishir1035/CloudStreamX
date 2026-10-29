@@ -7,6 +7,17 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 
+/**
+ * Like URI.create, but tolerates characters that repositories and providers often leave unencoded (spaces in
+ * "CNC Verse.cs3", "|", quotes...): they are percent-encoded, while existing %XX escapes are kept.
+ */
+fun safeUri(url: String): URI = URI.create(buildString(url.length) {
+    for (c in url.trim()) {
+        if (c.code <= 0x20 || c.code >= 0x7f || c in "\"<>\\^`{|}") c.toString().toByteArray(Charsets.UTF_8).forEach { append('%').append("%02X".format(it.toInt() and 0xFF)) }
+        else append(c)
+    }
+})
+
 /** Minimal JDK HTTP client for repo/plugin traffic; independent of the provider network stack. */
 object Http {
     private val client = HttpClient.newBuilder()
@@ -18,7 +29,7 @@ object Http {
         .connectTimeout(Duration.ofSeconds(15))
         .build()
 
-    private fun request(url: String) = HttpRequest.newBuilder(URI.create(url))
+    private fun request(url: String) = HttpRequest.newBuilder(safeUri(url))
         .timeout(Duration.ofSeconds(60))
         .header("User-Agent", "CloudStream-Desktop")
         .build()
