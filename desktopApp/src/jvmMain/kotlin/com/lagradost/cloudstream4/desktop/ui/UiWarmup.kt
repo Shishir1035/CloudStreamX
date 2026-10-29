@@ -18,21 +18,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import java.io.File
-import kotlin.concurrent.thread
 import kotlin.io.path.createTempDirectory
 
 /**
  * The JVM loads and compiles UI code the first time a screen appears, which shows up as a 100+ ms stall the first
- * time you open Search, scroll Home, etc. Shortly after launch this renders every screen once off-screen, on a
- * low-priority background thread with throwaway sample data, so those costs are paid before the user gets there.
+ * time you open Search, scroll Home, etc. Shortly after launch this renders every screen once off-screen with
+ * throwaway sample data, so those costs are paid before the user gets there.
+ * Compose only allows one UI thread, so the work runs on the Swing thread one frame at a time, yielding in between.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 object UiWarmup {
     fun start(delayMs: Long = 1200) {
-        thread(name = "ui-warmup", isDaemon = true, priority = Thread.MIN_PRIORITY) {
-            Thread.sleep(delayMs)
+        @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+        kotlinx.coroutines.GlobalScope.launch(Dispatchers.Main) {
+            kotlinx.coroutines.delay(delayMs)
             val started = System.currentTimeMillis()
             runCatching { run() }
                 .onSuccess { System.err.println("ui-warmup: done in ${System.currentTimeMillis() - started} ms") }
@@ -40,7 +41,7 @@ object UiWarmup {
         }
     }
 
-    private fun run() {
+    private suspend fun run() {
         val dir = createTempDirectory("cloudstream-warmup").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -54,20 +55,21 @@ object UiWarmup {
             model.homeRows = (1..6).map { HomeRow("Row $it", cards) }
             val scene = ImageComposeScene(1280, 800, Density(1f)) { App(model) }
             var time = 0L
-            fun frames(n: Int = 3) = repeat(n) { scene.render(time); time += 16_000_000 }
+            // One frame per UI event-loop turn, so real input and drawing get in between
+            suspend fun frames(n: Int = 3) = repeat(n) { scene.render(time); time += 16_000_000; kotlinx.coroutines.delay(8) }
             try {
                 frames()
-                repeat(6) { i -> runBlocking { model.homeListState.scrollToItem(i) }; frames(2) }
+                repeat(6) { i -> model.homeListState.scrollToItem(i); frames(2) }
                 Tab.entries.forEach { model.tab = it; frames() }
                 model.tab = Tab.Search; model.query = "warm"; model.searchedQuery = "warm"; model.searchResults = cards; frames()
-                runBlocking { model.searchGridState.scrollToItem(12) }; frames(2)
+                model.searchGridState.scrollToItem(12); frames(2)
                 model.tab = Tab.Home
                 val episodes = (1..12).map { EpisodeItem("e$it", "Episode $it", 1 + it / 7, it, null, "Synopsis", 24) }
                 model.detailsCard = cards[0]
                 model.details = Details("Title", "warmup/1", "Warmup", "TvSeries", null, null, "Plot", 2024, listOf("Drama"), episodes, false,
                     actors = listOf(ActorItem("Actor", null, "Role")), recommendations = cards, dubStatuses = listOf("Subbed", "Dubbed"))
                 frames()
-                runBlocking { model.detailsListState.scrollToItem(8) }; frames(2)
+                model.detailsListState.scrollToItem(8); frames(2)
                 model.linkChoice = AppModel.LinkChoice(episodes[0]).also { it.addLink(PlayLink("Warmup", "Source", "http://localhost/v.m3u8", "", emptyMap(), 1080, "M3U8")) }
                 frames()
                 model.linkChoice = null; model.closeDetails()
