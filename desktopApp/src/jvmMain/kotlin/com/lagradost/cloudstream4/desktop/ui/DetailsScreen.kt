@@ -82,10 +82,10 @@ private fun DetailsBody(card: Card, d: Details, model: AppModel) {
     LazyColumn(Modifier.fillMaxSize(), state = model.detailsListState) {
         item {
             Box(Modifier.fillMaxWidth()) {
-                RemoteImage(d.backdropUrl ?: d.posterUrl, Modifier.fillMaxWidth().height(420.dp), d.posterHeaders, maxSize = 1400)
+                RemoteImage(d.backdropUrl ?: d.posterUrl, Modifier.fillMaxWidth().height(420.dp), d.posterHeaders, displaySize = 1280.dp)
                 Box(Modifier.fillMaxWidth().height(420.dp).background(Brush.verticalGradient(0f to Color(0x66000000), 0.5f to Color(0xCC000000).copy(alpha = 0.5f), 1f to MaterialTheme.colorScheme.background)))
                 Row(Modifier.padding(start = 28.dp, top = 80.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    RemoteImage(d.posterUrl, Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(10.dp)), d.posterHeaders, maxSize = 640)
+                    RemoteImage(d.posterUrl, Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(10.dp)), d.posterHeaders, displaySize = 300.dp)
                     Column(Modifier.widthIn(max = 700.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(d.name, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,7 +120,7 @@ private fun DetailsBody(card: Card, d: Details, model: AppModel) {
                 LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(d.actors) { a ->
                         Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            RemoteImage(a.image, Modifier.size(64.dp).clip(CircleShape), maxSize = 160)
+                            RemoteImage(a.image, Modifier.size(64.dp).clip(CircleShape), displaySize = 64.dp)
                             Text(a.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             a.role?.let { Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
@@ -173,7 +173,7 @@ private fun EpisodeRow(card: Card, ep: EpisodeItem, model: AppModel) {
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(144.dp, 81.dp).clip(RoundedCornerShape(8.dp))) {
-            RemoteImage(ep.posterUrl, Modifier.fillMaxSize())
+            RemoteImage(ep.posterUrl, Modifier.fillMaxSize(), displaySize = 144.dp)
             Box(Modifier.align(Alignment.Center).size(34.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) { AppIcon(AppIcons.Play, size = 22.dp, tint = Color.White) }
             if (progress != null && progress.fraction > 0f) LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp))
         }

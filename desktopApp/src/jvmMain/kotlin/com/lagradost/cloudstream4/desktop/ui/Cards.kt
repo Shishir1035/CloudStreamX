@@ -69,7 +69,7 @@ fun PosterCard(
 ) {
     val opts = LocalPosterOptions.current
     Box(modifier.size(width, height).clip(PosterShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick)) {
-        RemoteImage(card.posterUrl, Modifier.fillMaxWidth().fillMaxHeight(), card.posterHeaders)
+        RemoteImage(card.posterUrl, Modifier.fillMaxWidth().fillMaxHeight(), card.posterHeaders, displaySize = height)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(70.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp).padding(bottom = if (progress != null) 10.dp else 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             subtitle?.let { Badge(it, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) }
@@ -104,7 +104,11 @@ fun CardRow(title: String, cards: List<Card>, onOpen: (Card) -> Unit, trailing: 
         }
         // Providers often return the same title twice; lazy lists need unique keys
         val unique = androidx.compose.runtime.remember(cards) { cards.distinctBy { it.apiName + it.url } }
-        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Let the parent list pre-build a whole screen-width of this row during idle time before it scrolls into view,
+        // instead of composing 8-10 posters inside the frame where the row appears
+        @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+        val rowState = androidx.compose.foundation.lazy.rememberLazyListState(prefetchStrategy = androidx.compose.foundation.lazy.LazyListPrefetchStrategy(nestedPrefetchItemCount = 10))
+        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(unique, key = { it.apiName + it.url }) { item(it) }
         }
     }

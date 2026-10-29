@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -67,10 +70,16 @@ private object ImageCache {
     }
 }
 
-/** @param maxSize longest side in pixels to keep: about 2x the display size for posters, 1400 for full-width backdrops. */
+/**
+ * @param displaySize the longest side the image is shown at. Images are decoded to exactly that many screen pixels
+ * (respecting display scaling): larger bitmaps waste memory and overflow the GPU texture cache, which then
+ * re-uploads images while scrolling and causes stutter.
+ */
 @Composable
-fun RemoteImage(url: String?, modifier: Modifier = Modifier, headers: Map<String, String>? = null, contentScale: ContentScale = ContentScale.Crop, maxSize: Int = 420) {
-    val image by produceState<ImageBitmap?>(null, url, maxSize) { value = url?.takeIf { it.startsWith("http") && System.getenv("CLOUDSTREAM_PERF_NOIMAGES") == null }?.let { ImageCache.load(it, headers, maxSize) } }
+fun RemoteImage(url: String?, modifier: Modifier = Modifier, headers: Map<String, String>? = null, contentScale: ContentScale = ContentScale.Crop, displaySize: Dp = 220.dp) {
+    // Rounded up to 32 px steps so slightly different sizes share one cached bitmap
+    val maxSize = with(LocalDensity.current) { ((displaySize.toPx() + 31) / 32).toInt() * 32 }
+    val image by produceState<ImageBitmap?>(null, url, maxSize) { value = url?.takeIf { it.startsWith("http") }?.let { ImageCache.load(it, headers, maxSize) } }
     val loaded = image
     if (loaded != null) Image(loaded, null, modifier, contentScale = contentScale)
     else Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))

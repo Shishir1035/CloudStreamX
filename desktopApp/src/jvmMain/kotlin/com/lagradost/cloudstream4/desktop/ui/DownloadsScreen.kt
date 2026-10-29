@@ -42,7 +42,7 @@ private fun DownloadRow(item: DownloadItem, model: AppModel) {
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        RemoteImage(item.card.posterUrl, Modifier.size(56.dp, 84.dp).clip(RoundedCornerShape(6.dp)))
+        RemoteImage(item.card.posterUrl, Modifier.size(56.dp, 84.dp).clip(RoundedCornerShape(6.dp)), displaySize = 84.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(item.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(statusText(item), style = MaterialTheme.typography.labelMedium, color = if (item.status == DownloadStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
