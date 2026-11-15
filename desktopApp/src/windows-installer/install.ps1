@@ -7,7 +7,7 @@ $version = '1.0.0'
 Add-Type -AssemblyName System.Windows.Forms
 # Stop a running copy so its files can be replaced (user data in %APPDATA% is kept)
 Get-CimInstance Win32_Process -Filter "Name='javaw.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.ExecutablePath -like "$dest*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$dest\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 New-Item -ItemType Directory -Path $dest -Force | Out-Null
 Copy-Item -Path (Join-Path $Source '*') -Destination $dest -Recurse -Force
