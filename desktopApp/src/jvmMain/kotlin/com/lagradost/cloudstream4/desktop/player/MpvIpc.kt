@@ -76,9 +76,16 @@ class MpvIpc private constructor(private val pipePath: String) {
     }
 
     companion object {
-        fun newPipePath(): String {
-            val id = "cloudstream-mpv-${ProcessHandle.current().pid()}-${System.nanoTime()}"
-            return if (System.getProperty("os.name").startsWith("Windows")) "\\\\.\\pipe\\$id" else File(System.getProperty("java.io.tmpdir"), "$id.sock").path
+        /**
+         * Where mpv's control socket goes. Anyone who can connect to it can make mpv run commands, so on Linux it
+         * lives in the per-user runtime folder (only this user can enter it) instead of the shared /tmp, and the
+         * name is random so it cannot be guessed or pre-created.
+         */
+        fun newPipePath(runtimeDir: String? = System.getenv("XDG_RUNTIME_DIR")): String {
+            val id = "cloudstream-mpv-${ProcessHandle.current().pid()}-${java.util.UUID.randomUUID()}"
+            if (System.getProperty("os.name").startsWith("Windows")) return "\\\\.\\pipe\\$id"
+            val dir = runtimeDir?.let(::File)?.takeIf { it.isDirectory && it.canWrite() } ?: File(System.getProperty("java.io.tmpdir"))
+            return File(dir, "$id.sock").path
         }
 
         /**

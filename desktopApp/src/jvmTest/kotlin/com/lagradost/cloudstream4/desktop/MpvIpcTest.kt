@@ -9,6 +9,18 @@ import kotlin.test.assertTrue
 /** Real mpv, headless: set MPV_TEST_FILE to a short local video. Skipped when unset or mpv is missing. */
 class MpvIpcTest {
     @Test
+    fun controlSocketGoesToThePrivateRuntimeFolder() {
+        if (System.getProperty("os.name").startsWith("Windows")) return
+        val private = kotlin.io.path.createTempDirectory("run").toFile()
+        val a = com.lagradost.cloudstream4.desktop.player.MpvIpc.newPipePath(private.path)
+        val b = com.lagradost.cloudstream4.desktop.player.MpvIpc.newPipePath(private.path)
+        assertTrue(File(a).parentFile == private && a != b, "$a $b")
+        // Unix socket paths are limited to about 107 bytes
+        assertTrue(com.lagradost.cloudstream4.desktop.player.MpvIpc.newPipePath("/run/user/1000").length < 100)
+        assertTrue(File(com.lagradost.cloudstream4.desktop.player.MpvIpc.newPipePath("/no/such/dir")).parentFile == File(System.getProperty("java.io.tmpdir")))
+    }
+
+    @Test
     fun reportsPositionAndDurationFromMpv() {
         val file = System.getenv("MPV_TEST_FILE")?.let(::File)?.takeIf { it.exists() } ?: return
         if (MpvPlayer.findExecutable() == null) return
