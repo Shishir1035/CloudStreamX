@@ -62,6 +62,12 @@ configurations.matching { it.name == "jvmRuntimeClasspath" }.configureEach {
     exclude(module = "ui-tooling-data-desktop")
 }
 
+// One version for every package and the About page: the same number the Android app carries (libs.versions.toml)
+val appVersion: String = libs.versions.versionName.get()
+tasks.withType<Jar>().matching { it.name == "jvmJar" }.configureEach {
+    manifest { attributes("Implementation-Version" to appVersion) }
+}
+
 // JVM settings for the packaged app: short GC pauses keep scrolling smooth; System.gc() (called by some libraries)
 // must not trigger a stop-the-world full collection.
 val appJvmArgs = listOf(
@@ -113,7 +119,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "CloudStream"
-            packageVersion = "1.0.0"
+            packageVersion = appVersion
             modules(*runtimeModules.toTypedArray())
 
             val iconsRoot = project.file("src/desktop-icons")
@@ -275,7 +281,13 @@ val stageWindowsApp by tasks.registering(Sync::class) {
     from(project.file("src/windows-launcher")) { into("") }
     val stagedLib = winBuildDir.map { it.dir("CloudStream/lib").asFile }
     notCompatibleWithConfigurationCache("rewrites jars in place")
-    doLast { storeJarsIn(stagedLib.get()) }
+    val versionText = appVersion
+    inputs.property("version", versionText)
+    doLast {
+        storeJarsIn(stagedLib.get())
+        // Read by the installer for the Add/Remove Programs entry
+        File(stageDir.get(), "version.txt").writeText(versionText)
+    }
 }
 
 tasks.register<Zip>("packageWindowsZip") {
@@ -362,7 +374,7 @@ tasks.register("packageLinuxDebLite") {
     val appJar = tasks.named("jvmJar").map { it.outputs.files.singleFile }
     val icon = project.file("src/desktop-icons/icon-linux.png")
     val outDir = layout.buildDirectory.dir("distributions").map { it.asFile }
-    val version = "1.0.0"
+    val version = appVersion
     val jvmArgs = appJvmArgs.joinToString(" ")
     doLast {
         val root = File(temporaryDir, "root").also { it.deleteRecursively() }

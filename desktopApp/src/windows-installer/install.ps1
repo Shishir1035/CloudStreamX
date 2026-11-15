@@ -2,7 +2,8 @@
 param([string]$Source = (Join-Path $PSScriptRoot 'CloudStream'))
 $ErrorActionPreference = 'Stop'
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\CloudStream'
-$version = '1.0.0'
+$versionFile = Join-Path $Source 'version.txt'
+$version = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { '0.0.0' }
 
 Add-Type -AssemblyName System.Windows.Forms
 # Stop a running copy so its files can be replaced (user data in %APPDATA% is kept)

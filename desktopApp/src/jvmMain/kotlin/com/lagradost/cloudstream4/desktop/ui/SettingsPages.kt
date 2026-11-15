@@ -147,6 +147,8 @@ fun LogSettings(model: AppModel) {
 fun AboutSettings() {
     SettingsGroup("CloudStream Desktop") {
         InfoSetting("Desktop port of CloudStream for Linux and Windows. Providers and extensions are shared with the Android app.")
+        // Stamped into the app jar by the build; absent when run straight from the build folder
+        InfoSetting("Version ${AppDirs::class.java.`package`?.implementationVersion ?: "development build"}")
         HorizontalDivider(Modifier.padding(horizontal = 20.dp))
         ActionSetting("Source code", "https://github.com/recloudstream/cloudstream") { openLink("https://github.com/recloudstream/cloudstream") }
         InfoSetting("Settings: ${AppDirs.configDir}\nExtensions: ${AppDirs.pluginsDir}")
