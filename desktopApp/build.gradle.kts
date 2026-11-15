@@ -1,4 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -161,7 +163,29 @@ tasks.register<Exec>("packageLinuxTarball") {
 // ---- Windows build, cross-assembled on Linux ----
 // jpackage cannot target Windows from Linux, so the zip is assembled by hand: app jars with Windows
 // Skiko natives swapped in, a Temurin Windows JRE, and a launcher. Output: CloudStream-windows-x64.zip
-val winJdkUrl = "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse"
+// The newest Temurin 17 for Windows: the API answers with the download link and its SHA-256
+val winJdkApi = "https://api.adoptium.net/v3/assets/latest/17/hotspot?os=windows&architecture=x64&image_type=jdk"
+// 7-Zip's installer stub comes from one fixed LZMA SDK release, so its hash is pinned here. Bump both together.
+val lzmaSdkUrl = "https://www.7-zip.org/a/lzma2600.7z"
+val lzmaSdkSha256 = "6b7d0c8ed1a67112d5337e4532ecdcb9fd2eab8b1f6bb54199f9b6a627b506cc"
+
+/**
+ * Downloads [url] to [to] and fails unless its SHA-256 is [sha256]. Everything fetched here ends up inside the
+ * packages users install, so a truncated or swapped download must stop the build instead of being shipped.
+ */
+fun downloadVerified(url: String, sha256: String, to: File) {
+    val digest = MessageDigest.getInstance("SHA-256")
+    uri(url).toURL().openStream().use { input ->
+        DigestOutputStream(to.outputStream(), digest).use { input.copyTo(it) }
+    }
+    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+    if (!actual.equals(sha256, ignoreCase = true)) {
+        to.delete()
+        error("Checksum mismatch for $url: expected $sha256, got $actual")
+    }
+}
+
+fun jsonFrom(url: String): Any = groovy.json.JsonSlurper().parseText(uri(url).toURL().readText())
 val winBuildDir = layout.buildDirectory.dir("windows")
 // jlink must come from the same JDK version as the modules it links (17, matching the Windows JDK downloaded below)
 val localJdk: File = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(17)) }
@@ -171,13 +195,13 @@ val localJdk: File = javaToolchains.launcherFor { languageVersion.set(JavaLangua
 // as long as the local JDK has the same version as the downloaded one.
 val downloadWindowsJmods by tasks.registering {
     val dir = winBuildDir.map { it.dir("jmods") }
-    val url = winJdkUrl
     outputs.dir(dir)
     notCompatibleWithConfigurationCache("downloads at execution time")
     doLast {
         val target = dir.get().asFile.also { it.deleteRecursively(); it.mkdirs() }
         val zip = File(target.parentFile, "jdk.zip")
-        uri(url).toURL().openStream().use { input -> zip.outputStream().use { input.copyTo(it) } }
+        val pkg = ((jsonFrom(winJdkApi) as List<*>).first() as Map<*, *>).let { (it["binary"] as Map<*, *>)["package"] as Map<*, *> }
+        downloadVerified(pkg["link"] as String, pkg["checksum"] as String, zip)
         ZipFile(zip).use { z ->
             z.entries().asSequence().filter { !it.isDirectory && it.name.substringAfter('/').startsWith("jmods/") }.forEach { e ->
                 val out = File(target, e.name.substringAfterLast('/'))
@@ -212,12 +236,15 @@ val downloadMpvWindows by tasks.registering {
     outputs.dir(dir)
     notCompatibleWithConfigurationCache("downloads at execution time")
     doLast {
-        val api = uri("https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest").toURL().readText()
-        val url = Regex("\"browser_download_url\":\\s*\"([^\"]*/mpv-x86_64-\\d+-git-[0-9a-f]+\\.7z)\"").find(api)?.groupValues?.get(1)
+        val release = jsonFrom("https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest") as Map<*, *>
+        val asset = (release["assets"] as List<*>).map { it as Map<*, *> }
+            .firstOrNull { Regex("/mpv-x86_64-\\d+-git-[0-9a-f]+\\.7z$").containsMatchIn(it["browser_download_url"] as String) }
             ?: error("No mpv-x86_64 build found in the latest mpv-winbuild release")
+        // GitHub publishes each release file's digest as "sha256:<hex>"
+        val sha256 = (asset["digest"] as? String)?.removePrefix("sha256:") ?: error("The mpv release does not publish a checksum")
         val target = dir.get().asFile.also { it.deleteRecursively(); it.mkdirs() }
         val archive = File(target.parentFile, "mpv.7z")
-        uri(url).toURL().openStream().use { input -> archive.outputStream().use { input.copyTo(it) } }
+        downloadVerified(asset["browser_download_url"] as String, sha256, archive)
         check(ProcessBuilder("7z", "x", "-y", "-o${target.absolutePath}", archive.absolutePath).inheritIO().start().waitFor() == 0) { "7z could not extract mpv" }
         archive.delete()
         check(File(target, "mpv.exe").isFile) { "mpv.exe missing after extraction" }
@@ -265,12 +292,13 @@ tasks.register<Zip>("packageWindowsZip") {
 // desktop shortcuts and register an uninstaller. A real .msi needs WiX (Windows only): run `gradlew packageMsi` there.
 val download7zSfx by tasks.registering {
     val sfx = winBuildDir.map { it.file("7zS2.sfx") }
+    inputs.property("sdk", lzmaSdkSha256)
     outputs.file(sfx)
     notCompatibleWithConfigurationCache("downloads at execution time")
     doLast {
         val out = sfx.get().asFile.also { it.parentFile.mkdirs() }
         val archive = File(out.parentFile, "lzma-sdk.7z")
-        uri("https://www.7-zip.org/a/lzma1900.7z").toURL().openStream().use { input -> archive.outputStream().use { input.copyTo(it) } }
+        downloadVerified(lzmaSdkUrl, lzmaSdkSha256, archive)
         check(ProcessBuilder("7z", "e", "-y", "-o${out.parentFile.absolutePath}", archive.absolutePath, "bin/7zS2.sfx").inheritIO().start().waitFor() == 0) { "7z could not extract the installer stub" }
         archive.delete()
         check(out.isFile) { "7zS2.sfx missing after extraction" }
