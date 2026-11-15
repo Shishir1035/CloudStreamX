@@ -54,6 +54,15 @@ kotlin {
     }
 }
 
+// Upstream pins Jackson 2.13.1 because newer minors crash old Android TVs. That release has known denial-of-service
+// bugs when parsing hostile JSON (CVE-2020-36518, CVE-2022-42003, CVE-2022-42004), and providers parse JSON from
+// arbitrary websites. The desktop takes the last 2.13 patch release instead: same API, so extensions are unaffected.
+configurations.matching { it.name.startsWith("jvm") && it.name.endsWith("Classpath") }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "com.fasterxml.jackson.core") useVersion("2.13.5")
+    }
+}
+
 // Libraries :shared pulls in that the desktop app never loads: Coil image loading (and the Ktor HTTP client it
 // brings) and Compose preview tooling. Extensions do not use them either (the Android app ships no Ktor client).
 configurations.matching { it.name == "jvmRuntimeClasspath" }.configureEach {
