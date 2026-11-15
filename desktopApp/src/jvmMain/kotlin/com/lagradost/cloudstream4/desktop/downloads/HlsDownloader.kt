@@ -49,6 +49,19 @@ class HlsDownloader(private val headers: Map<String, String>, private val client
     private fun attr(line: String, name: String) =
         Regex("(?<![A-Z-])$name=(\"[^\"]*\"|[^,]*)").find(line)?.groupValues?.get(1)?.trim('"')
 
+    /**
+     * The decryption key an EXT-X-KEY line announces, or null for METHOD=NONE. Only whole-segment AES-128 can be
+     * undone here; saving SAMPLE-AES or DRM streams as they are would produce a file that looks fine but never plays.
+     */
+    private fun keyOf(line: String, base: String): Key? = when (val method = attr(line, "METHOD")) {
+        null, "NONE" -> null
+        "AES-128" -> Key(
+            resolve(base, attr(line, "URI") ?: error("Broken playlist: AES-128 key without URI")),
+            attr(line, "IV")?.removePrefix("0x")?.removePrefix("0X")?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray(),
+        )
+        else -> error("This stream is protected ($method) and cannot be downloaded")
+    }
+
     /** Writes the stream to [out]; [progress] gets 0..1; [checkCancelled] should throw to abort. */
     fun download(playlistUrl: String, out: File, progress: (Float) -> Unit, checkCancelled: () -> Unit): Result {
         val (mediaUrl, text) = mediaPlaylist(playlistUrl)
@@ -58,8 +71,8 @@ class HlsDownloader(private val headers: Map<String, String>, private val client
         var initUri: String? = null
         for (line in text.lines()) {
             when {
-                line.startsWith("#EXT-X-KEY") -> key = if (attr(line, "METHOD") == "AES-128") Key(resolve(mediaUrl, attr(line, "URI")!!), attr(line, "IV")?.removePrefix("0x")?.removePrefix("0X")?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray()) else null
-                line.startsWith("#EXT-X-MAP") -> initUri = resolve(mediaUrl, attr(line, "URI")!!)
+                line.startsWith("#EXT-X-KEY") -> key = keyOf(line, mediaUrl)
+                line.startsWith("#EXT-X-MAP") -> initUri = resolve(mediaUrl, attr(line, "URI") ?: error("Broken playlist: EXT-X-MAP without URI"))
                 line.isNotBlank() && !line.startsWith("#") -> segments += Segment(resolve(mediaUrl, line.trim()), sequence++, key)
             }
         }

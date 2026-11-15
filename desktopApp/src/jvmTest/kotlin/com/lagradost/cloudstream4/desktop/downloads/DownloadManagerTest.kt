@@ -81,6 +81,22 @@ class DownloadManagerTest {
     fun hlsDownloadDecryptsAes128() = hlsRoundTrip("enc")
 
     @Test
+    fun protectedHlsStreamFailsInsteadOfSavingGarbage() {
+        val playlist = "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\"\n#EXTINF:6,\nseg0.ts\n#EXT-X-ENDLIST\n".toByteArray()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex -> ex.sendResponseHeaders(200, playlist.size.toLong()); ex.responseBody.use { it.write(playlist) } }
+            start()
+        }
+        try {
+            val m = manager(createTempDirectory("dl").toFile())
+            val item = m.enqueue(card, null, "e", DownloadSource("http://127.0.0.1:${server.address.port}/index.m3u8", "", emptyMap(), "M3U8"))
+            val done = waitDone(m, item.id)
+            assertEquals(DownloadStatus.Failed, done.status)
+            assertTrue(done.error.orEmpty().contains("SAMPLE-AES"), "error was ${done.error}")
+        } finally { server.stop(0) }
+    }
+
+    @Test
     fun cancelAndRemove() {
         val dir = createTempDirectory("dl").toFile()
         val m = manager(dir)
