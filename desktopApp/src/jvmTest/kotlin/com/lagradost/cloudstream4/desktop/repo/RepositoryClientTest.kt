@@ -27,6 +27,15 @@ class RepositoryClientTest {
     }
 
     @Test
+    fun refusesPlainHttpForRepositoriesAndExtensions() {
+        assertEquals("https", secureUri("https://a.b/repo.json").scheme)
+        assertEquals("http", secureUri("http://127.0.0.1:8080/repo.json").scheme)
+        for (bad in listOf("http://a.b/repo.json", "file:///etc/passwd", "ftp://a.b/x.cs3", "http://localhost.evil.com/x"))
+            assertTrue(runCatching { secureUri(bad) }.isFailure, bad)
+        assertTrue(runCatching { Http.getText("http://example.com/repo.json") }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
     fun readsOfficialRepository() {
         val repo = RepositoryData("official", "https://raw.githubusercontent.com/recloudstream/extensions/refs/heads/master/repo.json")
         val plugins = RepositoryClient.listPlugins(repo)
