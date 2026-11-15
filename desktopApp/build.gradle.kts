@@ -42,6 +42,8 @@ kotlin {
             implementation("net.java.dev.jna:jna:5.14.0")
             // Same OkHttp the provider network layer uses, for the Cloudflare interceptor extensions reference
             implementation("com.squareup.okhttp3:okhttp:5.3.2")
+            // The YouTube extension and trailer extractors call NewPipe; the app has to give it an HTTP transport
+            implementation(libs.newpipeextractor)
         }
         jvmTest.dependencies {
             implementation(libs.kotlin.test)

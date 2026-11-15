@@ -21,6 +21,8 @@ class DesktopPluginLoader(private val cacheDir: File, private val context: Conte
     private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private val stubs = AndroidStubLoader(javaClass.classLoader)
 
+    init { NewPipeDownloader.install() }
+
     /** Safe to call from several threads: different plugins load in parallel, the same plugin only once. */
     fun load(cs3: File): Loaded {
         val path = cs3.absolutePath
