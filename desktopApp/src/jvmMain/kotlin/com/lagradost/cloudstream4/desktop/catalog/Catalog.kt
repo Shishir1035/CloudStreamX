@@ -82,8 +82,16 @@ object Catalog {
      * can start long before the slowest source answers. Returns when the provider is done.
      */
     suspend fun linksStream(api: MainAPI, data: String, onLink: (PlayLink) -> Unit, onSubtitle: (SubtitleItem) -> Unit) {
-        api.loadLinks(data, false, { onSubtitle(SubtitleItem(it.lang, it.url, it.headers)) }, { onLink(playLink(it)) })
+        api.loadLinks(data, false, { if (isStreamUrl(it.url)) onSubtitle(SubtitleItem(it.lang, it.url, it.headers)) }, { if (isStreamUrl(it.url)) onLink(playLink(it)) })
     }
+
+    private val streamUrl = Regex("^(https?|rtmp[est]?|rtmpte|rtsps?)://", RegexOption.IGNORE_CASE)
+
+    /**
+     * Whether [url] is a network stream the player may open. Addresses come from websites, and mpv would just as
+     * happily open file://, edl:// or lavfi:// ones, which read local files or run filters; those are dropped.
+     */
+    fun isStreamUrl(url: String): Boolean = streamUrl.containsMatchIn(url.trim())
 
     /** Collects every link and subtitle the provider reports; returns once the provider finishes. */
     suspend fun links(api: MainAPI, data: String): Links {
@@ -137,7 +145,7 @@ object Catalog {
             contentRating = r.contentRating, status = (r as? TvSeriesLoadResponse)?.showStatus?.name ?: (r as? AnimeLoadResponse)?.showStatus?.name,
             actors = r.actors.orEmpty().map { ActorItem(it.actor.name, it.actor.image, it.roleString ?: it.role?.name) },
             recommendations = r.recommendations.orEmpty().map(::card),
-            trailers = r.trailers.map { it.extractorUrl },
+            trailers = r.trailers.map { it.extractorUrl }.filter(::isStreamUrl),
             dubStatuses = (r as? AnimeLoadResponse)?.episodes?.keys?.filter { it != DubStatus.None }?.map { it.name }.orEmpty(),
             seasonNames = seasons,
         )

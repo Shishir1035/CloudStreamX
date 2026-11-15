@@ -28,6 +28,14 @@ class MpvPlayerTest {
     }
 
     @Test
+    fun onlyNetworkStreamsFromProvidersReachThePlayer() {
+        val isStream = com.lagradost.cloudstream4.desktop.catalog.Catalog::isStreamUrl
+        listOf("https://v/x.m3u8", "HTTP://v/x.mp4", " https://v/x ", "rtmp://v/live", "rtsp://cam/1").forEach { assertEquals(true, isStream(it), it) }
+        listOf("file:///etc/passwd", "/etc/passwd", "edl://x", "lavfi://testsrc", "av://v4l2:/dev/video0", "--script=/tmp/x.lua", "javascript:alert(1)", "").forEach { assertEquals(false, isStream(it), it) }
+        assertEquals(true, runCatching { MpvPlayer.playUrl("file:///etc/passwd", "Trailer") }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
     fun subtitlesAreCappedAndPreferredFirst() {
         val subs = (1..40).map { SubtitleItem(if (it == 7) "Spanish" else if (it == 20) "English" else "Lang$it", "https://s/$it", null) } + SubtitleItem("English", "https://s/20", null)
         val chosen = MpvPlayer.chooseSubtitles(subs, preferred = "spa")

@@ -101,6 +101,7 @@ object MpvPlayer {
 
     /** Plays a plain url (trailers); mpv resolves site links itself when yt-dlp is installed. */
     fun playUrl(url: String, title: String, bundledDir: File? = null): Process {
+        require(com.lagradost.cloudstream4.desktop.catalog.Catalog.isStreamUrl(url)) { "Not a playable web address: ${url.take(80)}" }
         val mpv = findExecutable(bundledDir) ?: error("mpv not found. Install mpv (https://mpv.io) and make sure it is on PATH.")
         return ProcessBuilder(mpv, "--force-media-title=$title", "--", url).inheritIO().start()
     }
