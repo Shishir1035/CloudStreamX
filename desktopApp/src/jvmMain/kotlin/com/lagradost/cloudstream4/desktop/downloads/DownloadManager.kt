@@ -104,6 +104,7 @@ class DownloadManager(
                     if (n < 0) break
                     out.write(buffer, 0, n)
                     done += n
+                    check(done <= MAX_FILE_BYTES) { "File is larger than ${MAX_FILE_BYTES / 1024 / 1024 / 1024} GB" }
                     currentCoroutineContext().ensureActive()
                     val now = System.currentTimeMillis()
                     if (now - lastReport > 500) { lastReport = now; val d = done; change(item.id) { it.copy(bytes = d, totalBytes = total, progress = if (total > 0) d.toFloat() / total else 0f) } }
@@ -143,6 +144,8 @@ class DownloadManager(
     }
 
     private fun sanitize(text: String) = text.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+"), " ").replace(Regex("\\s+"), " ").trim().take(120).ifBlank { "video" }
+
+    private companion object { const val MAX_FILE_BYTES = 50L * 1024 * 1024 * 1024 }
 
     private fun extensionOf(url: String) = url.substringBefore('?').substringAfterLast('.', "mp4").lowercase().takeIf { it.length in 2..4 && it.all(Char::isLetterOrDigit) } ?: "mp4"
 }

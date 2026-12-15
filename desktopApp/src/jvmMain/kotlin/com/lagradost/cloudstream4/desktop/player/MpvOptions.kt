@@ -15,6 +15,11 @@ object MpvOptions {
         add("--sub-scale=${prefs[Settings.SubtitleSize] / 55.0}")
         if (prefs[Settings.VolumeNormalize]) add("--af=acompressor")
         // User-supplied options come last so they can override anything above
-        addAll(prefs[Settings.ExtraMpvArgs].split(Regex("\\s+")).filter { it.startsWith("--") })
+        addAll(safeExtraArgs(prefs[Settings.ExtraMpvArgs]))
     }
+
+    /** Options that make mpv run programs or load scripts; a setting (or a restored backup) must never enable them. */
+    private val blocked = Regex("^--(no-)?(script|scripts|script-opts|include|input-commands|input-conf|input-ipc-server|ytdl-raw-options|ytdl-format|config|config-dir|watch-later-directory|load-scripts|js-memory-limit|lua-.*|vo-.*-command|wid)(=|$)", RegexOption.IGNORE_CASE)
+
+    fun safeExtraArgs(text: String): List<String> = text.split(Regex("\\s+")).filter { it.startsWith("--") && !blocked.containsMatchIn(it) }
 }

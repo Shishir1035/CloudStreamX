@@ -11,12 +11,20 @@ class JsonStore<T>(private val file: File, private val serializer: KSerializer<T
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
     @Synchronized
-    fun read(): T = runCatching { json.decodeFromString(serializer, file.readText()) }.getOrElse { default() }
+    fun read(): T {
+        if (!file.exists()) return default()
+        return runCatching { json.decodeFromString(serializer, file.readText()) }.getOrElse {
+            // Keep the unreadable file: the next write would otherwise replace it with defaults and lose the data
+            runCatching { Files.move(file.toPath(), File(file.path + ".bad").toPath(), StandardCopyOption.REPLACE_EXISTING) }
+            default()
+        }
+    }
 
     @Synchronized
     fun write(value: T) {
         file.parentFile?.mkdirs()
-        val tmp = File(file.path + ".tmp").apply { writeText(json.encodeToString(serializer, value)) }
+        val tmp = File(file.path + ".tmp")
+        java.io.FileOutputStream(tmp).use { it.write(json.encodeToString(serializer, value).toByteArray()); it.fd.sync() }
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 

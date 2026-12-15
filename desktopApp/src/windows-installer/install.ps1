@@ -9,9 +9,14 @@ Add-Type -AssemblyName System.Windows.Forms
 # Stop a running copy so its files can be replaced (user data in %APPDATA% is kept)
 Get-CimInstance Win32_Process -Filter "Name='javaw.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$dest\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+# Copy next to the old install first; the old one is removed only after the copy worked, so a failed update keeps a working app
+$staging = "$dest.new"
+if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
+New-Item -ItemType Directory -Path $staging -Force | Out-Null
+Copy-Item -Path (Join-Path $Source '*') -Destination $staging -Recurse -Force
+if (-not (Test-Path (Join-Path $staging 'runtime\bin\javaw.exe'))) { Remove-Item $staging -Recurse -Force; throw 'The installer files are incomplete.' }
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-New-Item -ItemType Directory -Path $dest -Force | Out-Null
-Copy-Item -Path (Join-Path $Source '*') -Destination $dest -Recurse -Force
+Move-Item -LiteralPath $staging -Destination $dest
 Copy-Item (Join-Path $PSScriptRoot 'uninstall.ps1') $dest -Force
 Copy-Item (Join-Path $PSScriptRoot 'uninstall.cmd') $dest -Force
 

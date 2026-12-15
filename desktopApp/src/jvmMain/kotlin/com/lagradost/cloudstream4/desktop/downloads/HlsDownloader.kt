@@ -23,9 +23,13 @@ class HlsDownloader(private val headers: Map<String, String>, private val client
     private fun get(url: String): ByteArray {
         val req = HttpRequest.newBuilder(safeUri(url)).timeout(Duration.ofSeconds(60)).header("User-Agent", "CloudStream-Desktop")
         headers.forEach { (k, v) -> if (!k.equals("host", true) && !k.equals("content-length", true)) runCatching { req.header(k, v) } }
-        val res = client.send(req.build(), HttpResponse.BodyHandlers.ofByteArray())
-        check(res.statusCode() in 200..299) { "HTTP ${res.statusCode()} for $url" }
-        return res.body()
+        val res = client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream())
+        res.body().use { input ->
+            check(res.statusCode() in 200..299) { "HTTP ${res.statusCode()} for $url" }
+            val data = input.readNBytes(MAX_PART_BYTES + 1)
+            check(data.size <= MAX_PART_BYTES) { "A playlist part is larger than ${MAX_PART_BYTES / 1024 / 1024} MB: $url" }
+            return data
+        }
     }
 
     private fun resolve(base: String, ref: String) = safeUri(base).resolve(safeUri(ref)).toString()
@@ -77,13 +81,18 @@ class HlsDownloader(private val headers: Map<String, String>, private val client
             }
         }
         check(segments.isNotEmpty()) { "Playlist has no segments" }
+        check(segments.size <= MAX_SEGMENTS) { "Playlist has too many segments (live stream?)" }
         val keys = HashMap<String, ByteArray>()
         out.parentFile?.mkdirs()
         out.outputStream().buffered().use { sink ->
-            initUri?.let { sink.write(get(it)) }
+            var written = 0L
+            initUri?.let { get(it).also { d -> written += d.size; sink.write(d) } }
             segments.forEachIndexed { i, seg ->
                 checkCancelled()
-                writeSegment(sink, get(seg.uri), seg, keys)
+                val data = get(seg.uri)
+                written += data.size
+                check(written <= MAX_TOTAL_BYTES) { "Download is larger than ${MAX_TOTAL_BYTES / 1024 / 1024 / 1024} GB" }
+                writeSegment(sink, data, seg, keys)
                 progress((i + 1f) / segments.size)
             }
         }
@@ -99,6 +108,10 @@ class HlsDownloader(private val headers: Map<String, String>, private val client
     }
 
     companion object {
+        /** Limits so a hostile or endless (live) playlist cannot fill memory or disk. */
+        private const val MAX_PART_BYTES = 64 * 1024 * 1024
+        private const val MAX_SEGMENTS = 20_000
+        private const val MAX_TOTAL_BYTES = 20L * 1024 * 1024 * 1024
         private val defaultClient: HttpClient = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build()
     }
 }

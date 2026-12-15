@@ -29,13 +29,14 @@ class PluginInstaller(
     fun fileOf(plugin: InstalledPlugin): File = File(pluginsDir, plugin.path)
 
     /** Installs or updates [listing]; the old file is replaced only after the new one verified. */
-    fun install(listing: PluginListing): InstalledPlugin {
+    @Synchronized fun install(listing: PluginListing): InstalledPlugin {
         val site = listing.plugin
         val relative = "${sanitize(listing.repository.url)}/${sanitize(site.internalName)}.cs3"
         val target = File(pluginsDir, relative).apply { parentFile.mkdirs() }
-        val tmp = File(target.path + ".tmp")
+        val tmp = File.createTempFile(target.name, ".tmp", target.parentFile) // unique: two installs of one plugin must not share a file
         try {
             download(site.url, tmp)
+            if (site.fileHash == null) System.err.println("WARNING: ${site.internalName} from ${listing.repository.url} publishes no fileHash; its integrity could not be verified")
             site.fileHash?.let { expected ->
                 val actual = sha256(tmp)
                 check(expected == actual) { "Hash mismatch for ${site.internalName}: expected $expected, got $actual" }

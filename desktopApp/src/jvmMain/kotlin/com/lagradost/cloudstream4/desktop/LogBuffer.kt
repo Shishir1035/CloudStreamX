@@ -20,14 +20,14 @@ object LogBuffer {
 
     @Synchronized fun clear() = lines.clear()
 
-    @Synchronized private fun add(line: String) { lines.addLast(line); while (lines.size > MAX_LINES) lines.removeFirst() }
+    @Synchronized private fun add(line: String) { lines.addLast(line.take(2000)); while (lines.size > MAX_LINES) lines.removeFirst() }
 
     private fun tee(original: PrintStream): PrintStream {
         val pending = StringBuilder()
         val sink = object : OutputStream() {
             override fun write(b: Int) {
                 original.write(b)
-                if (b == '\n'.code) { add(pending.toString().trimEnd('\r')); pending.setLength(0) } else pending.append(b.toChar())
+                if (b == '\n'.code) { add(pending.toString().trimEnd('\r')); pending.setLength(0) } else if (pending.length < 2000) pending.append(b.toChar())
             }
         }
         return PrintStream(sink, true, "UTF-8")

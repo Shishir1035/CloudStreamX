@@ -362,7 +362,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
                 active = MpvPlayer.startSession(s.link, s.choice.links.subtitles, s.title, s.startSeconds, windowId,
                     onProgress = { state ->
                         val now = System.currentTimeMillis()
-                        if (state.durationMs > 0 && now - lastSaved > 5_000) { lastSaved = now; userStore.saveProgress(s.key, state.positionMs, state.durationMs) }
+                        if (state.durationMs > 0 && now - lastSaved > 30_000) { lastSaved = now; userStore.saveProgress(s.key, state.positionMs, state.durationMs) }
                     },
                     onEnd = { end, output -> scope.launch(Dispatchers.IO) { finishPlayback(s, end, output, windowId) } },
                 )
@@ -447,7 +447,7 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
         scope.launch(Dispatchers.IO) {
             val backup = runCatching { BackupFormat.decode(source.readText()) }.getOrElse { fail("Not a valid backup: ${it.message}"); return@launch }
             val restored = userStore.replace(backup.user)
-            withContext(Dispatchers.Main) { user = restored; prefs.replaceAll(backup.settings) }
+            withContext(Dispatchers.Main) { user = restored; prefs.replaceAll(backup.settings - Settings.ExtraMpvArgs.key) }
             fail("Restoring ${backup.installed.size} extensions…")
             val count = extensions.restore(backup.repositories, backup.installed)
             withContext(Dispatchers.Main) { refreshProviders(); if (provider == null) provider = providers.firstOrNull(); loadHome() }
