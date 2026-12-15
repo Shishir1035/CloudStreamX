@@ -254,6 +254,9 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
          * The force reloading are used for plugin development to instantly reload the page on deployWithAdb
          * */
         val afterPluginsLoadedEvent = Event<Boolean>()
+
+        /** The last played title is resumed once per app start, not again after every plugin reload. */
+        private var resumedLastWatched = false
         val mainPluginsLoadedEvent =
             Event<Boolean>() // homepage api, used to speed up time to load for homepage
         val afterRepositoryLoadedEvent = Event<Boolean>()
@@ -510,6 +513,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             R.id.navigation_home,
             R.id.navigation_search,
             R.id.navigation_library,
+            R.id.navigation_favorites,
             R.id.navigation_downloads,
             R.id.navigation_settings,
             R.id.navigation_download_child,
@@ -772,7 +776,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
             // R.id.navigation_home -> R.id.home_preview_change_api
             R.id.navigation_search -> R.id.main_search
-            R.id.navigation_library -> R.id.main_search
+            R.id.navigation_library, R.id.navigation_favorites -> R.id.main_search
             R.id.navigation_downloads -> R.id.download_appbar
             else -> null
         }
@@ -786,6 +790,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     R.id.navigation_home,
                     R.id.navigation_search,
                     R.id.navigation_library,
+                    R.id.navigation_favorites,
                     R.id.navigation_settings,
                 )) {
                     fromView.findViewById<View?>(focusView)?.nextFocusRightId = targetView
@@ -847,7 +852,17 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     }
                 }
             }
+            resumeLastWatchedOnStart()
         }
+    }
+
+    private suspend fun resumeLastWatchedOnStart() {
+        if (resumedLastWatched) return
+        val enabled = PreferenceManager.getDefaultSharedPreferences(this)
+            .getBoolean(getString(R.string.resume_last_played_key), false)
+        if (!enabled) return
+        resumedLastWatched = true
+        HomeViewModel.getResumeWatching()?.firstOrNull()?.let { loadSearchResult(it, START_ACTION_RESUME_LATEST) }
     }
 
     lateinit var viewModel: ResultViewModel2
@@ -1807,6 +1822,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                 R.id.navigation_home,
                 R.id.navigation_search,
                 R.id.navigation_library,
+                R.id.navigation_favorites,
                 R.id.navigation_downloads,
                 R.id.navigation_settings
             )) {

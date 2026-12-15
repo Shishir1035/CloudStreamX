@@ -90,6 +90,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
          * Store which page was last seen when exiting the fragment and returning
          **/
         const val VIEWPAGER_ITEM_KEY = "viewpager_item"
+        const val FAVORITES_KEY = "favorites"
     }
 
     private val libraryViewModel: LibraryViewModel by activityViewModels()
@@ -383,6 +384,13 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
                         libraryViewModel.currentPage.value?.let { page ->
                             binding.viewpager.setCurrentItem(page, false)
                             binding.searchBar.setExpanded(true)
+                        }
+
+                        // Opened from the Favorites navigation item: start on the Favorites list
+                        if (arguments?.getBoolean(FAVORITES_KEY) == true && savedInstanceState == null) {
+                            val favoritesTitle = getString(R.string.favorites_list_name)
+                            pages.indexOfFirst { it.title.asStringNull(context) == favoritesTitle }
+                                .takeIf { it >= 0 }?.let { viewpager.setCurrentItem(it, false) }
                         }
 
                         // Set up random button click listener
