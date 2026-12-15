@@ -43,7 +43,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library"), Downloads("Downloads"), Settings("Settings") }
+enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library"), Favorites("Favorites"), Downloads("Downloads"), Settings("Settings") }
 
 enum class SettingsPage(val label: String) { General("General"), Player("Player"), Appearance("UI"), Updates("Updates"), Account("Account"), Extensions("Extensions"), Logs("Logs"), About("About") }
 
@@ -127,7 +127,19 @@ class AppModel(private val scope: CoroutineScope, val extensions: ExtensionManag
             if (prefs[Settings.AutoUpdateExtensions]) updateExtensions(silent = true)
             withContext(Dispatchers.Main) { checkSubscriptionsLater() }
             withContext(Dispatchers.Main) { refreshProviders(); provider = user.lastProvider?.takeIf { it in providers } ?: providers.firstOrNull(); loadHome() }
+            if (prefs[Settings.ResumeLastPlayed]) resumeLastPlayed()
         }
+    }
+
+    /** Plays the most recently watched title again (same episode, resuming where it stopped); needs its extension installed. */
+    private suspend fun resumeLastPlayed() {
+        val last = user.history.firstOrNull() ?: return
+        val card = last.card.toCard()
+        val api = Catalog.provider(card.apiName) ?: return
+        val d = runCatching { Catalog.details(api, card.url) }.getOrNull() ?: return
+        val episode = d.episodes.firstOrNull { it.data == last.episodeData } ?: EpisodeItem(last.episodeData, last.episodeName, null, null, null, null)
+        val links = runCatching { Catalog.links(api, episode.data) }.getOrNull()?.takeIf { it.links.isNotEmpty() } ?: return fail("Could not resume ${card.name}: no playable sources")
+        withContext(Dispatchers.Main) { detailsCard = card; details = d; start(LinkChoice(episode, links), pickLink(links.links)) }
     }
 
     /** Installs newer versions of every installed extension; reports how many were updated. */

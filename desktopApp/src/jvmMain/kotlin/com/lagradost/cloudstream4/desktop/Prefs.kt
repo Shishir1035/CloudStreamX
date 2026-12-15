@@ -76,6 +76,8 @@ object Settings {
     val PreferredQuality = PrefKey("preferred_quality", 0)
 
     // General
+    /** Plays the last watched title again when the app opens. */
+    val ResumeLastPlayed = PrefKey("resume_last_played", false)
     val DownloadPath = PrefKey("download_path", "")
     val ParallelDownloads = PrefKey("parallel_downloads", 2)
     val JsDelivrProxy = PrefKey("jsdelivr_proxy", false)

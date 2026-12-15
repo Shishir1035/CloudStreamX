@@ -25,6 +25,9 @@ private val LanguageChoices = listOf("" to "Automatic", "eng" to "English", "jpn
 @Composable
 fun GeneralSettings(model: AppModel) {
     val p = model.prefs
+    SettingsGroup("Startup") {
+        SwitchSetting(p, Settings.ResumeLastPlayed, "Resume last played on start", "Play the last watched title again, where you left off, when the app opens")
+    }
     SettingsGroup("Downloads") {
         TextSetting(p, Settings.DownloadPath, "Download folder", "Leave empty for ~/Videos/CloudStream", "~/Videos/CloudStream")
         ChoiceSetting(p, Settings.ParallelDownloads, "Parallel downloads", (1..5).map { it to "$it" }, "Applies after restarting the app")

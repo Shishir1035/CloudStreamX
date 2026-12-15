@@ -52,6 +52,7 @@ fun App(model: AppModel) {
                         Tab.Home -> HomeScreen(model)
                         Tab.Search -> SearchScreen(model)
                         Tab.Library -> LibraryScreen(model)
+                        Tab.Favorites -> FavoritesScreen(model)
                         Tab.Downloads -> DownloadsScreen(model)
                         Tab.Settings -> SettingsScreen(model)
                     }
@@ -65,6 +66,7 @@ private fun Tab.icon(selected: Boolean) = when (this) {
     Tab.Home -> if (selected) AppIcons.HomeFilled else AppIcons.Home
     Tab.Search -> AppIcons.Search
     Tab.Library -> if (selected) AppIcons.LibraryFilled else AppIcons.Library
+    Tab.Favorites -> if (selected) AppIcons.Favorite else AppIcons.FavoriteOutline
     Tab.Downloads -> AppIcons.Download
     Tab.Settings -> AppIcons.Settings
 }
