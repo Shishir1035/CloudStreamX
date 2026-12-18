@@ -219,6 +219,7 @@ class GeneralPreferences(preferences: PreferenceStore) {
 
     /** Very weird setKey based usage, just having this setting might not do it */
     val jsdelivrProxy = preferences.getBoolean("jsdelivr_proxy_key", false)
+    val resumeLastPlayed = preferences.getBoolean("resume_last_played_key", false)
 
     /** This should honesty be refactored to a single setting */
     val downloadPath = preferences.getString("download_path_key", "")

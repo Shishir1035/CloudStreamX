@@ -102,6 +102,16 @@ android {
 
     compileSdk = libs.versions.compileSdk.get().toInt()
 
+    // One APK per CPU family (32-bit and 64-bit ARM); x86 is not built
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a")
+            isUniversalApk = false
+        }
+    }
+
     defaultConfig {
         applicationId = "com.lagradost.cloudstream3"
         minSdk = libs.versions.minSdk.get().toInt()

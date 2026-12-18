@@ -163,6 +163,18 @@ object SettingsGeneralScreen : SearchableSettings {
             )),
 
             Preference.PreferenceGroup(
+                title = stringResource(R.string.pref_category_startup),
+                preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.SwitchPreference(
+                        title = stringResource(R.string.resume_last_played),
+                        subtitle = stringResource(R.string.resume_last_played_summary),
+                        icon = painterResource(R.drawable.ic_baseline_resume_arrow),
+                        preference = settings.general.resumeLastPlayed
+                    )
+                )
+            ),
+
+            Preference.PreferenceGroup(
                 title = stringResource(R.string.title_downloads),
                 preferenceItems = persistentListOf(
                     Preference.PreferenceItem.TextPreference(
