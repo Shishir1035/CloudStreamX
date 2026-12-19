@@ -1,9 +1,8 @@
 name: Sync upstream
 
 # Opens a PR that merges recloudstream/cloudstream master into main.
+# Manual only: Actions tab -> Sync upstream -> Run workflow.
 on:
-  schedule:
-    - cron: '0 6 * * 1'
   workflow_dispatch:
 
 permissions:
