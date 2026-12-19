@@ -1,3 +1,31 @@
+# CloudStream (Desktop + Android fork)
+
+An independent fork of [recloudstream/cloudstream](https://github.com/recloudstream/cloudstream) that adds a **desktop app for Linux and Windows** and a few Android improvements. All credit for CloudStream itself goes to the original [reCloudStream team and contributors](https://github.com/recloudstream/cloudstream/graphs/contributors); this fork builds on their work and tracks their releases.
+
+## What this fork adds
+
+**Desktop app (new)** - Compose Desktop, shares the original provider/extractor library:
++ Linux `.deb` and Windows installer (`Setup-x64.exe`)
++ Extension and repository manager, catalog, favorites, history, themes
++ Playback through mpv (bundled on Windows, system mpv on Linux) and a downloader
+
+**Android tweaks**
++ Favorites item in the navigation rail
++ Optional resume of the last played title
++ One APK per ARM ABI (`arm64-v8a`, `armeabi-v7a`) instead of a universal one
+
+## Downloads
+
+Get the latest builds from the [Releases page](https://github.com/Shishir1035/cloudstream/releases): APKs, `.deb` and Windows installer. Windows builds are unsigned, so SmartScreen will warn. Android APKs are signed with this fork's own key, so they can't update over the official app.
+
+## Staying in sync with upstream
+
+A scheduled workflow (`Sync upstream`) merges `recloudstream/cloudstream` `master` into a branch and opens a pull request against `desktop`. Review it, fix any conflicts, merge, then tag a release (`git tag vX.Y.Z-N && git push origin vX.Y.Z-N`) to build and publish.
+
+---
+
+# Original CloudStream README
+
 # CloudStream
 
 **⚠️ Warning: By default, this app doesn't provide any video sources; you have to install extensions to add functionality to the app.**

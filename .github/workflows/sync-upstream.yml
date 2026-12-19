@@ -1,0 +1,40 @@
+name: Sync upstream
+
+# Opens a PR that merges recloudstream/cloudstream master into desktop.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: desktop
+          fetch-depth: 0
+
+      - name: Merge upstream into a sync branch and open a PR
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/recloudstream/cloudstream.git
+          git fetch upstream master
+          if git merge-base --is-ancestor upstream/master HEAD; then echo "Already up to date"; exit 0; fi
+          branch="sync/upstream-$(date +%Y%m%d)"
+          git checkout -b "$branch"
+          if ! git merge --no-edit upstream/master; then
+            echo "::error::Merge conflicts - merge upstream/master into desktop locally."
+            exit 1
+          fi
+          git push origin "$branch"
+          gh pr create --base desktop --head "$branch" \
+            --title "Sync upstream $(date +%Y-%m-%d)" \
+            --body "Automated merge of recloudstream/cloudstream master. Review, test the desktop build, then merge."
