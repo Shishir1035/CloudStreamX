@@ -24,13 +24,13 @@ $shell = New-Object -ComObject WScript.Shell
 $javaw = Join-Path $dest 'runtime\bin\javaw.exe'
 $javaArgs = "--enable-native-access=ALL-UNNAMED -Xmx1g -Dcloudstream.home=`"$dest`" -cp `"$dest\lib\*`" com.lagradost.cloudstream4.MainKt"
 $links = @(
-    (Join-Path ([Environment]::GetFolderPath('Programs')) 'CloudStream.lnk'),
-    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'CloudStream.lnk')
+    (Join-Path ([Environment]::GetFolderPath('Programs')) 'CloudStreamX.lnk'),
+    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'CloudStreamX.lnk')
 )
 foreach ($path in $links) {
     $lnk = $shell.CreateShortcut($path)
     $lnk.TargetPath = $javaw; $lnk.Arguments = $javaArgs; $lnk.WorkingDirectory = $dest
-    $lnk.IconLocation = (Join-Path $dest 'CloudStream.ico'); $lnk.Description = 'CloudStream'
+    $lnk.IconLocation = (Join-Path $dest 'CloudStream.ico'); $lnk.Description = 'CloudStreamX'
     $lnk.Save()
 }
 
@@ -39,11 +39,11 @@ $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudStream'
 New-Item -Path $key -Force | Out-Null
 $size = [int]((Get-ChildItem $dest -Recurse -File | Measure-Object Length -Sum).Sum / 1KB)
 @{
-    DisplayName = 'CloudStream'; DisplayVersion = $version; Publisher = 'CloudStream'; InstallLocation = $dest
+    DisplayName = 'CloudStreamX'; DisplayVersion = $version; Publisher = 'CloudStreamX'; InstallLocation = $dest
     DisplayIcon = (Join-Path $dest 'CloudStream.ico'); UninstallString = "`"$dest\uninstall.cmd`""; EstimatedSize = $size
 }.GetEnumerator() | ForEach-Object { Set-ItemProperty -Path $key -Name $_.Key -Value $_.Value }
 Set-ItemProperty -Path $key -Name NoModify -Value 1 -Type DWord
 Set-ItemProperty -Path $key -Name NoRepair -Value 1 -Type DWord
 
-$answer = [System.Windows.Forms.MessageBox]::Show("CloudStream was installed.`n`nStart it now?", 'CloudStream Setup', 'YesNo', 'Information')
+$answer = [System.Windows.Forms.MessageBox]::Show("CloudStreamX was installed.`n`nStart it now?", 'CloudStream Setup', 'YesNo', 'Information')
 if ($answer -eq 'Yes') { Start-Process -FilePath $javaw -ArgumentList $javaArgs -WorkingDirectory $dest }

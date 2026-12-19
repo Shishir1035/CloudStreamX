@@ -1,5 +1,5 @@
 ;!@Install@!UTF-8!
-Title="CloudStream Setup"
-BeginPrompt="Install CloudStream for the current user?\n\nNo administrator rights are needed."
+Title="CloudStreamX Setup"
+BeginPrompt="Install CloudStreamX for the current user?\n\nNo administrator rights are needed."
 RunProgram="setup.cmd"
 ;!@InstallEnd@!

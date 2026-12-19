@@ -38,12 +38,12 @@ fun SetupWizard(model: AppModel) {
     AlertDialog(
         onDismissRequest = {},
         modifier = Modifier.widthIn(min = 460.dp),
-        title = { Text(listOf("Welcome to CloudStream", "Pick a look", "Add a repository")[step]) },
+        title = { Text(listOf("Welcome to CloudStreamX", "Pick a look", "Add a repository")[step]) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (step) {
                     0 -> {
-                        Text("CloudStream is a media player front-end. It does not host or provide any content: sources come from extensions you add yourself.")
+                        Text("CloudStreamX is a media player front-end. It does not host or provide any content: sources come from extensions you add yourself.")
                         Text("Extensions are third-party programs that run on your computer, so only add repositories you trust.", color = MaterialTheme.colorScheme.error)
                     }
                     1 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,10 +1,10 @@
-<p align="center"><img src=".github/images/banner.svg" alt="CloudStream for all your devices" width="100%"/></p>
+<p align="center"><img src=".github/images/banner.svg" alt="CloudStreamX for all your devices" width="100%"/></p>
 
 <p align="center">
-  <a href="https://github.com/Shishir1035/cloudstream/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Shishir1035/cloudstream?style=for-the-badge&color=7c3aed"/></a>
-  <a href="https://github.com/Shishir1035/cloudstream/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Shishir1035/cloudstream/total?style=for-the-badge&color=0ea5e9"/></a>
-  <a href="https://github.com/Shishir1035/cloudstream/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Shishir1035/cloudstream/ci.yml?branch=main&style=for-the-badge&label=CI"/></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/Shishir1035/cloudstream?style=for-the-badge"/></a>
+  <a href="https://github.com/Shishir1035/CloudStreamX/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Shishir1035/CloudStreamX?style=for-the-badge&color=7c3aed"/></a>
+  <a href="https://github.com/Shishir1035/CloudStreamX/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Shishir1035/CloudStreamX/total?style=for-the-badge&color=0ea5e9"/></a>
+  <a href="https://github.com/Shishir1035/CloudStreamX/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Shishir1035/CloudStreamX/ci.yml?branch=main&style=for-the-badge&label=CI"/></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/Shishir1035/CloudStreamX?style=for-the-badge"/></a>
 </p>
 
 <p align="center">
@@ -14,9 +14,9 @@
 
 > ⚠️ **No video sources are included.** Like the project it is built on, the app ships without any content; you add extensions yourself. Please don't use extensions that host copyrighted media.
 
-## What is this?
+## What is CloudStreamX?
 
-This is an independent fork of [CloudStream](https://github.com/recloudstream/cloudstream) by the reCloudStream team. It keeps everything that makes CloudStream great (the extension system, no ads, no tracking) and adds a **native desktop app for Linux and Windows** plus Android improvements. It tracks upstream releases, so new upstream features land here too.
+CloudStreamX is an independent project built on [CloudStream](https://github.com/recloudstream/cloudstream) by the reCloudStream team. It keeps everything that makes CloudStream great (the extension system, no ads, no tracking) and adds a **native desktop app for Linux and Windows** plus Android improvements. It tracks upstream releases, so new upstream features land here too.
 
 ## 🖥️ Desktop app for Linux & Windows
 
@@ -40,16 +40,16 @@ The desktop app shares the same provider and extractor library as Android, so th
 
 ## ⬇️ Download
 
-Grab the latest build from the **[Releases page](https://github.com/Shishir1035/cloudstream/releases/latest)**.
+Grab the latest build from the **[Releases page](https://github.com/Shishir1035/CloudStreamX/releases/latest)**.
 
 | Platform | File | Install |
 |---|---|---|
-| Android (most phones) | `CloudStream-<version>-arm64-v8a.apk` | Open it and allow installs from this source |
-| Android (older 32-bit) | `CloudStream-<version>-armeabi-v7a.apk` | Same |
+| Android (most phones) | `CloudStreamX-v<version>-arm64-v8a.apk` | Open it and allow installs from this source |
+| Android (older 32-bit) | `CloudStreamX-v<version>-armeabi-v7a.apk` | Same |
 | 🐧 Debian / Ubuntu | `cloudstream_<version>-1_amd64.deb` | `sudo apt install ./cloudstream_*.deb` (also needs `mpv`) |
-| 🪟 Windows 10/11 (64-bit) | `CloudStream-<version>-Setup-x64.exe` | Run the installer (per-user, no admin needed) |
+| 🪟 Windows 10/11 (64-bit) | `CloudStreamX-v<version>-Setup-x64.exe` | Run the installer (per-user, no admin needed) |
 
-Every release lists SHA-256 checksums so you can verify downloads. **Note:** the Windows installer is not code-signed, so SmartScreen shows a warning; choose *More info → Run anyway*. Android APKs are signed with this fork's own key, so they install alongside, but can't update, the official app.
+Every release lists SHA-256 checksums so you can verify downloads. **Note:** the Windows installer is not code-signed, so SmartScreen shows a warning; choose *More info → Run anyway*. Android APKs are signed with CloudStreamX's own key, so they can't update the official CloudStream app (and vice versa). Existing CloudStream extensions and repositories keep working.
 
 ## 🗺️ Roadmap
 
@@ -58,7 +58,7 @@ Every release lists SHA-256 checksums so you can verify downloads. **Note:** the
 - [ ] Code-signed Windows installer
 - [ ] Embedded desktop player
 
-Ideas and bug reports are welcome in [Issues](https://github.com/Shishir1035/cloudstream/issues).
+Ideas and bug reports are welcome in [Issues](https://github.com/Shishir1035/CloudStreamX/issues).
 
 ## 🛠️ Build from source
 
@@ -79,4 +79,4 @@ This project would not exist without the **[reCloudStream team and all CloudStre
 
 ## 📄 License
 
-[GPL-3.0](LICENSE), inherited from CloudStream. This fork is not affiliated with or endorsed by the reCloudStream team. Per upstream's stance, the project does not provide or endorse any copyrighted content; see their [DMCA statement](https://github.com/recloudstream).
+[GPL-3.0](LICENSE), inherited from CloudStream. CloudStreamX is not affiliated with or endorsed by the reCloudStream team. Per upstream's stance, the project does not provide or endorse any copyrighted content; see their [DMCA statement](https://github.com/recloudstream).

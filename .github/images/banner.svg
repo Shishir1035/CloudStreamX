@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-label="CloudStream for all your devices: phone, tablet and PC">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-label="CloudStreamX for all your devices: phone, tablet and PC">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#312e81"/>
@@ -19,7 +19,7 @@
   <circle cx="1000" cy="60" r="140" fill="#38bdf8" opacity=".08" class="pulse"/>
   <circle cx="200" cy="290" r="120" fill="#a78bfa" opacity=".10" class="pulse"/>
   <g class="t">
-    <text x="70" y="140" font-size="68" font-weight="700" fill="#fff">CloudStream</text>
+    <text x="70" y="140" font-size="68" font-weight="700" fill="#fff">CloudStreamX</text>
     <text x="70" y="195" font-size="30" font-weight="600" fill="url(#ac)">for all your devices.</text>
     <text x="70" y="240" font-size="20" fill="#cbd5e1">Phone · Tablet · Linux · Windows</text>
   </g>

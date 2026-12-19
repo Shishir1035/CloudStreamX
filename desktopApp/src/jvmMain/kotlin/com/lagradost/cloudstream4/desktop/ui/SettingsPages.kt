@@ -52,7 +52,7 @@ fun GeneralSettings(model: AppModel) {
         ActionSetting("Wiki", "https://cloudstream.miraheze.org/") { openLink("https://cloudstream.miraheze.org/") }
         ActionSetting("Discord", "https://discord.gg/5Hus6fM") { openLink("https://discord.gg/5Hus6fM") }
     }
-    InfoSetting("CloudStream does not host or distribute any content. Providers come from third-party extensions you install yourself.")
+    InfoSetting("CloudStreamX does not host or distribute any content. Providers come from third-party extensions you install yourself.")
 }
 
 @Composable
@@ -148,7 +148,7 @@ fun LogSettings(model: AppModel) {
 
 @Composable
 fun AboutSettings() {
-    SettingsGroup("CloudStream Desktop") {
+    SettingsGroup("CloudStreamX Desktop") {
         InfoSetting("Desktop port of CloudStream for Linux and Windows. Providers and extensions are shared with the Android app.")
         // Stamped into the app jar by the build; absent when run straight from the build folder
         InfoSetting("Version ${AppDirs::class.java.`package`?.implementationVersion ?: "development build"}")

@@ -56,11 +56,11 @@ jobs:
           for apk in app/build/outputs/apk/stable/release/*-unsigned.apk; do
             abi=$(basename "$apk" | sed -E 's/app-stable-(.*)-release-unsigned.apk/\1/')
             "$APKSIGNER" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias release \
-              --ks-pass env:KEYSTORE_PASSWORD --v4-signing-enabled false --out "out/CloudStream-$TAG-$abi.apk" "$apk"
+              --ks-pass env:KEYSTORE_PASSWORD --v4-signing-enabled false --out "out/CloudStreamX-$TAG-$abi.apk" "$apk"
           done
           rm "$RUNNER_TEMP/release.jks"
           cp desktopApp/build/distributions/*.deb "out/"
-          cp desktopApp/build/distributions/CloudStream-Setup-x64.exe "out/CloudStream-$TAG-Setup-x64.exe"
+          cp desktopApp/build/distributions/CloudStream-Setup-x64.exe "out/CloudStreamX-$TAG-Setup-x64.exe"
           (cd out && sha256sum * > SHA256SUMS.txt)
 
       - name: Publish release
@@ -72,16 +72,16 @@ jobs:
 
           | Platform | File |
           |---|---|
-          | Android (64-bit, most phones) | `CloudStream-*-arm64-v8a.apk` |
-          | Android (32-bit) | `CloudStream-*-armeabi-v7a.apk` |
+          | Android (64-bit, most phones) | `CloudStreamX-*-arm64-v8a.apk` |
+          | Android (32-bit) | `CloudStreamX-*-armeabi-v7a.apk` |
           | Debian / Ubuntu | `cloudstream_*_amd64.deb` (needs `mpv`) |
-          | Windows 10/11 (64-bit) | `CloudStream-*-Setup-x64.exe` |
+          | Windows 10/11 (64-bit) | `CloudStreamX-*-Setup-x64.exe` |
 
           Verify downloads with `SHA256SUMS.txt`. The Windows installer is unsigned, so SmartScreen will warn (More info, then Run anyway).
 
           ## What's changed
           NOTES
           sed -i 's/^          //' notes.md
-          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --title "CloudStream $TAG" \
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --title "CloudStreamX $TAG" \
             --notes-file notes.md --generate-notes --latest \
             || gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber

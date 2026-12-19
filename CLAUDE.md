@@ -1,14 +1,21 @@
 # Maintainer guide for AI assistants
 
-This repo is **Shishir1035/cloudstream**, an independent fork of `recloudstream/cloudstream` (GPL-3.0).
-Purpose: "CloudStream for all your devices". The fork adds a native **Linux/Windows desktop app**
+This repo is **Shishir1035/CloudStreamX**, an independent project derived from `recloudstream/cloudstream` (GPL-3.0).
+It is a standalone GitHub repo (detached from the fork network so it is searchable), not a GitHub fork.
+Purpose: "CloudStreamX: CloudStream for all your devices". The fork adds a native **Linux/Windows desktop app**
 (`desktopApp/`, Compose Desktop + mpv) and a few Android tweaks, and keeps pulling in upstream features.
 Credit to the upstream team stays in the README. The fork has its **own version numbers** (`vMAJOR.MINOR.PATCH`),
 independent of upstream's.
 
+## Naming
+User-visible name is **CloudStreamX** (Android label, desktop UI, Windows shortcuts, release asset names). Internal
+identifiers were deliberately NOT renamed to avoid breaking data dirs, installers and extension compatibility:
+Android `applicationId` `com.lagradost.cloudstream3`, Kotlin packages, desktop `packageName`/app folder `CloudStream`,
+`AppDirs` data dir, `.deb` package name `cloudstream`. Do not rename them without asking.
+
 ## Branches and remotes
 - Single branch: `main` (default). No `master` mirror, no long-lived branches.
-- `origin` = the fork (SSH host alias `mygithub`). `upstream` = recloudstream/cloudstream, fetched with `--no-tags`.
+- `origin` = Shishir1035/CloudStreamX (SSH host alias `mygithub`). `upstream` = recloudstream/cloudstream, fetched with `--no-tags`.
 - Never push to `upstream`. Upstream tags are not copied into the fork.
 
 ## Syncing upstream (do this with the user, not silently)
