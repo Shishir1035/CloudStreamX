@@ -26,4 +26,4 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       - name: Build Android (debug) and compile desktop
-        run: ./gradlew :app:assembleStableDebug :desktopApp:compileKotlin --no-daemon
+        run: ./gradlew :app:assembleStableDebug :desktopApp:compileKotlinJvm --no-daemon
