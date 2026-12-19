@@ -116,8 +116,9 @@ android {
         applicationId = "com.lagradost.cloudstream3"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = libs.versions.versionCode.get().toInt()
-        versionName = libs.versions.versionName.get()
+        // Fork releases pass -PappVersion / -PappVersionCode from CI; defaults are upstream's.
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: libs.versions.versionCode.get().toInt()
+        versionName = (findProperty("appVersion") as String?) ?: libs.versions.versionName.get()
 
         manifestPlaceholders["target_sdk_version"] = libs.versions.targetSdk.get()
 

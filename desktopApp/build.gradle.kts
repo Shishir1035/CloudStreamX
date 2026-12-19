@@ -72,7 +72,7 @@ configurations.matching { it.name == "jvmRuntimeClasspath" }.configureEach {
 }
 
 // One version for every package and the About page: the same number the Android app carries (libs.versions.toml)
-val appVersion: String = libs.versions.versionName.get()
+val appVersion: String = (findProperty("appVersion") as String?) ?: libs.versions.versionName.get()
 tasks.withType<Jar>().matching { it.name == "jvmJar" }.configureEach {
     manifest { attributes("Implementation-Version" to appVersion) }
 }

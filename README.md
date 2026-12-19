@@ -46,7 +46,7 @@ Grab the latest build from the **[Releases page](https://github.com/Shishir1035/
 |---|---|---|
 | Android (most phones) | `CloudStream-<version>-arm64-v8a.apk` | Open it and allow installs from this source |
 | Android (older 32-bit) | `CloudStream-<version>-armeabi-v7a.apk` | Same |
-| 🐧 Debian / Ubuntu | `cloudstream_<version>_amd64.deb` | `sudo apt install ./cloudstream_*.deb` (also needs `mpv`) |
+| 🐧 Debian / Ubuntu | `cloudstream_<version>-1_amd64.deb` | `sudo apt install ./cloudstream_*.deb` (also needs `mpv`) |
 | 🪟 Windows 10/11 (64-bit) | `CloudStream-<version>-Setup-x64.exe` | Run the installer (per-user, no admin needed) |
 
 Every release lists SHA-256 checksums so you can verify downloads. **Note:** the Windows installer is not code-signed, so SmartScreen shows a warning; choose *More info → Run anyway*. Android APKs are signed with this fork's own key, so they install alongside, but can't update, the official app.
@@ -71,7 +71,7 @@ Requires JDK 17.
 ./gradlew :desktopApp:packageWindowsInstaller     # Windows installer (cross-built on Linux)
 ```
 
-Releases are built by GitHub Actions: pushing a tag like `v4.9.2-1` builds, signs and publishes everything.
+Releases are built by GitHub Actions: pushing a tag like `v1.0.0` builds, signs and publishes everything.
 
 ## 🙏 Credits
 
