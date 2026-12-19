@@ -1,0 +1,61 @@
+name: Release
+
+# Push a tag like v4.9.2-1 (or run manually with a tag name) to build and publish
+# the Android APKs, the Linux .deb and the Windows installer.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v4.9.2-1)
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Build Android APKs and desktop packages
+        run: ./gradlew :app:assembleStableRelease :desktopApp:packageLinuxDeb :desktopApp:packageWindowsInstaller --no-daemon
+
+      - name: Sign APKs
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          mkdir -p out
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in app/build/outputs/apk/stable/release/*-unsigned.apk; do
+            abi=$(basename "$apk" | sed -E 's/app-stable-(.*)-release-unsigned.apk/\1/')
+            "$APKSIGNER" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias release \
+              --ks-pass env:KEYSTORE_PASSWORD --out "out/CloudStream-$TAG-$abi.apk" "$apk"
+          done
+          rm "$RUNNER_TEMP/release.jks"
+          cp desktopApp/build/distributions/*.deb "out/"
+          cp desktopApp/build/distributions/CloudStream-Setup-x64.exe "out/CloudStream-$TAG-Setup-x64.exe"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag 2>/dev/null \
+            || gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber
