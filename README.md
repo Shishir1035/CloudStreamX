@@ -1,140 +1,82 @@
-# CloudStream (Desktop + Android fork)
+<p align="center"><img src=".github/images/banner.svg" alt="CloudStream for all your devices" width="100%"/></p>
 
-An independent fork of [recloudstream/cloudstream](https://github.com/recloudstream/cloudstream) that adds a **desktop app for Linux and Windows** and a few Android improvements. All credit for CloudStream itself goes to the original [reCloudStream team and contributors](https://github.com/recloudstream/cloudstream/graphs/contributors); this fork builds on their work and tracks their releases.
+<p align="center">
+  <a href="https://github.com/Shishir1035/cloudstream/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Shishir1035/cloudstream?style=for-the-badge&color=7c3aed"/></a>
+  <a href="https://github.com/Shishir1035/cloudstream/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Shishir1035/cloudstream/total?style=for-the-badge&color=0ea5e9"/></a>
+  <a href="https://github.com/Shishir1035/cloudstream/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Shishir1035/cloudstream/ci.yml?branch=main&style=for-the-badge&label=CI"/></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/Shishir1035/cloudstream?style=for-the-badge"/></a>
+</p>
 
-## What this fork adds
+<p align="center">
+  <b>🤖 Android</b> · <b>📱 Tablet</b> · <b>🐧 Linux</b> · <b>🪟 Windows</b><br/>
+  One extension-based media center, now on every screen you own.
+</p>
 
-**Desktop app (new)** - Compose Desktop, shares the original provider/extractor library:
-+ Linux `.deb` and Windows installer (`Setup-x64.exe`)
-+ Extension and repository manager, catalog, favorites, history, themes
-+ Playback through mpv (bundled on Windows, system mpv on Linux) and a downloader
+> ⚠️ **No video sources are included.** Like the project it is built on, the app ships without any content; you add extensions yourself. Please don't use extensions that host copyrighted media.
 
-**Android tweaks**
-+ Favorites item in the navigation rail
-+ Optional resume of the last played title
-+ One APK per ARM ABI (`arm64-v8a`, `armeabi-v7a`) instead of a universal one
+## What is this?
 
-## Downloads
+This is an independent fork of [CloudStream](https://github.com/recloudstream/cloudstream) by the reCloudStream team. It keeps everything that makes CloudStream great (the extension system, no ads, no tracking) and adds a **native desktop app for Linux and Windows** plus Android improvements. It tracks upstream releases, so new upstream features land here too.
 
-Get the latest builds from the [Releases page](https://github.com/Shishir1035/cloudstream/releases): APKs, `.deb` and Windows installer. Windows builds are unsigned, so SmartScreen will warn. Android APKs are signed with this fork's own key, so they can't update over the official app.
+## 🖥️ Desktop app for Linux & Windows
 
-## Staying in sync with upstream
+The desktop app shares the same provider and extractor library as Android, so the same extensions work.
 
-A scheduled workflow (`Sync upstream`) merges `recloudstream/cloudstream` `master` into a branch and opens a pull request against `desktop`. Review it, fix any conflicts, merge, then tag a release (`git tag vX.Y.Z-N && git push origin vX.Y.Z-N`) to build and publish.
+| | |
+|---|---|
+| 🧩 **Extensions** | Add repositories, install and update extensions from inside the app |
+| 🔎 **Catalog & search** | Browse and search every installed provider |
+| ⭐ **Favorites & history** | Pick up where you left off |
+| 🎬 **Playback** | Powered by [mpv](https://mpv.io): bundled on Windows, system mpv on Linux |
+| ⬇️ **Downloads** | Built-in downloader, including HLS |
+| 🎨 **Themes** | Light and dark |
 
----
+## 📱 Android improvements
 
-# Original CloudStream README
+- **Favorites** entry in the navigation rail
+- Optional **resume of the last played title**
+- **One APK per ARM ABI** (`arm64-v8a`, `armeabi-v7a`): smaller downloads than a universal APK
+- Everything from upstream, merged regularly (for example libass subtitle rendering and automatic fallback to the next link when a stream fails)
 
-# CloudStream
+## ⬇️ Download
 
-**⚠️ Warning: By default, this app doesn't provide any video sources; you have to install extensions to add functionality to the app.**
-<p align="left"><a href="https://github.com/recloudstream/cloudstream/releases/download/pre-release/app-prerelease-release.apk"><img src=".github/images/download-cloudstream-pre.png" alt="Download Cloudstream Pre-Release" width=430/></a></p>
+Grab the latest build from the **[Releases page](https://github.com/Shishir1035/cloudstream/releases/latest)**.
 
-[![Discord](https://invidget.switchblade.xyz/5Hus6fM)](https://discord.gg/5Hus6fM)
+| Platform | File | Install |
+|---|---|---|
+| Android (most phones) | `CloudStream-<version>-arm64-v8a.apk` | Open it and allow installs from this source |
+| Android (older 32-bit) | `CloudStream-<version>-armeabi-v7a.apk` | Same |
+| 🐧 Debian / Ubuntu | `cloudstream_<version>_amd64.deb` | `sudo apt install ./cloudstream_*.deb` (also needs `mpv`) |
+| 🪟 Windows 10/11 (64-bit) | `CloudStream-<version>-Setup-x64.exe` | Run the installer (per-user, no admin needed) |
 
+Every release lists SHA-256 checksums so you can verify downloads. **Note:** the Windows installer is not code-signed, so SmartScreen shows a warning; choose *More info → Run anyway*. Android APKs are signed with this fork's own key, so they install alongside, but can't update, the official app.
 
-## Table of Contents: 
-+ [About Us:](#about_us)
-+ [Installation Steps:](#install_rules)
-+ [Contributing:](#contributing)
-+ [Issues:](#issues)
-  + [Bugs Reports:](#bug_report)
-  + [Enhancement:](#enhancment)
-+ [Extension Development:](#extensions)
-+ [Language Support:](#languages)
-+ [Further Sources](#contact_and_sources)
+## 🗺️ Roadmap
 
+- [ ] **Cross-device sync**: start a movie on your phone and resume it on your PC (watch progress, favorites and history)
+- [ ] macOS build
+- [ ] Code-signed Windows installer
+- [ ] Embedded desktop player
 
-<a id="about_us"></a>
+Ideas and bug reports are welcome in [Issues](https://github.com/Shishir1035/cloudstream/issues).
 
-## About us: 
+## 🛠️ Build from source
 
-**CloudStream is a media center that prioritizes and emphasizes complete freedom and flexibility for users and developers.** 
+Requires JDK 17.
 
-CloudStream is an extension-based multimedia player with tracking support. There are extensions to view videos from: 
+```bash
+./gradlew :app:assembleStableRelease              # Android APKs (unsigned)
+./gradlew :desktopApp:run                         # run the desktop app
+./gradlew :desktopApp:packageLinuxDeb             # Linux .deb
+./gradlew :desktopApp:packageWindowsInstaller     # Windows installer (cross-built on Linux)
+```
 
-+ [Librevox (audio-books)](https://librivox.org/) 
-+ [Youtube](https://www.youtube.com/)
-+ [Twitch](https://www.twitch.tv/)
-+ [iptv-org (A collection of publicly available IPTV (Internet Protocol television) channels from all over the world.)](https://github.com/iptv-org/iptv) 
-+ [nginx](https://nginx.org/)
-+ And more... 
+Releases are built by GitHub Actions: pushing a tag like `v4.9.2-1` builds, signs and publishes everything.
 
+## 🙏 Credits
 
-**Please don't create illegal extensions or use any that host any copyrighted media.** For more details about our stance on the DMCA and EUCD, you can read about it on our organization: [reCloudStream](https://github.com/recloudstream)
+This project would not exist without the **[reCloudStream team and all CloudStream contributors](https://github.com/recloudstream/cloudstream/graphs/contributors)**. Please support the original project, read its [documentation](https://recloudstream.github.io/csdocs/), and see the [original README](https://github.com/recloudstream/cloudstream#readme) for extension development and general information. Desktop playback uses [mpv](https://mpv.io).
 
-#### Important Copyright Note: 
+## 📄 License
 
-Our documentation is unmaintained and open to contributions; therefore, apps and sources, extensions in recommended sources, and recommended apps are not officially moderated or endorsed by CloudStream; if you or another copyright owner identify an extension that breaches your copyright, please let us know. 
-
-
-#### Features:
-+ **AdFree**, No ads whatsoever
-+ No tracking/analytics
-+ Bookmarks
-+ Phone and TV support
-+ Chromecast
-+ Extension system for personal customization
-
-
-<a id="install_rules"></a>
-
-## Installation: 
-
-Our documentation provides the steps to install and configure CloudStream for your streaming needs.
-
-[Getting Started With CloudStream:](https://recloudstream.github.io/csdocs/)
-
-<a id="contributing"></a>
-
-## Contributing:
-We **happily** accept any contributions to our project. To find out where you can start contributing towards the project, please look [at our issues tab](/cloudstream/issues)
-
-
-
-<a id="issues"></a> 
- 
-### Issues: 
-While we **actively** accept issues and pull requests, we do require you fill out an [template](https://github.com/recloudstream/cloudstream/issues/new/choose) for issues. These include the following:
-
-<a id="bug_report"></a>
-
-- [Bug Report Template: ](https://github.com/recloudstream/cloudstream/issues/new?assignees=&labels=bug&projects=&template=application-bug.yml)
-  - For bug reports, we want as much info as possible, including your downloaded version of CloudeStream, device and updated version (if possible, current API),
-    expected behavior of the program, and the actual behavior that the program did, most importantly we require clear, reproducible steps of the bug. If your bug can't be       reproduced, it is unlikely we'll work on your issue.
-    
-<a id="enhancment"></a>
-  
-- [Feature Request Template: ](https://github.com/recloudstream/cloudstream/issues/new?assignees=&labels=enhancement&projects=&template=feature-request.yml)
-  - Before adding a feature request, please check to see if a feature request already has been requested.  
-
-
-### Extensions:
- 
-**Further details on creating extensions for CloudStream are found in our documentation.**
-
-[Guide: For Extension Developers](https://recloudstream.github.io/csdocs/devs/gettingstarted/) 
-
-<a id="contact_and_sources"></a>
-
-## Further Sources: 
-
-As well as providing clear install steps, our [website](https://dweb.link/ipns/cloudstream.on.fleek.co/) includes a wide variety of other tools, such as: 
-- [Troubleshooting](https://recloudstream.github.io/csdocs/troubleshooting/)
-- [Further CloudStream Repositories](https://recloudstream.github.io/csdocs/repositories/) 
-- Set-Up for other devices, such as:
-  - [Android TV](https://recloudstream.github.io/csdocs/other-devices/tv/)
-  - [Windows](https://recloudstream.github.io/csdocs/other-devices/windows/)
-  - [Linux](https://recloudstream.github.io/csdocs/other-devices/linux/)
-- And more...
-
-<a id="languages"> </a>  
-
-### Supported languages:
-
-Even if you can't contribute to the code or documentation, we always look for those who can contribute to translation and language support. Your contribution is exceptionally appreciated; you can check our translation from the figure below. 
-
-<a href="https://hosted.weblate.org/engage/cloudstream/">
-  <img src="https://hosted.weblate.org/widgets/cloudstream/-/app/multi-auto.svg" alt="Translation status" />
-</a>
+[GPL-3.0](LICENSE), inherited from CloudStream. This fork is not affiliated with or endorsed by the reCloudStream team. Per upstream's stance, the project does not provide or endorse any copyrighted content; see their [DMCA statement](https://github.com/recloudstream).

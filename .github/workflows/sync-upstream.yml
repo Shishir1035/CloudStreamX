@@ -1,6 +1,6 @@
 name: Sync upstream
 
-# Opens a PR that merges recloudstream/cloudstream master into desktop.
+# Opens a PR that merges recloudstream/cloudstream master into main.
 on:
   schedule:
     - cron: '0 6 * * 1'
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: desktop
+          ref: main
           fetch-depth: 0
 
       - name: Merge upstream into a sync branch and open a PR
@@ -31,10 +31,10 @@ jobs:
           branch="sync/upstream-$(date +%Y%m%d)"
           git checkout -b "$branch"
           if ! git merge --no-edit upstream/master; then
-            echo "::error::Merge conflicts - merge upstream/master into desktop locally."
+            echo "::error::Merge conflicts - merge upstream/master into main locally."
             exit 1
           fi
           git push origin "$branch"
-          gh pr create --base desktop --head "$branch" \
+          gh pr create --base main --head "$branch" \
             --title "Sync upstream $(date +%Y-%m-%d)" \
-            --body "Automated merge of recloudstream/cloudstream master. Review, test the desktop build, then merge."
+            --body "Automated merge of recloudstream/cloudstream master. Review, test the main build, then merge."

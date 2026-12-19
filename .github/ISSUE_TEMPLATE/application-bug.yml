@@ -1,5 +1,5 @@
 name: 🐞 Application Issue Report
-description: Report a issue in CloudStream
+description: Report a bug in the Android or desktop (Linux/Windows) app
 labels: [bug]
 body:
 
@@ -33,6 +33,14 @@ body:
       placeholder: |
         Example:
           "This happened instead..."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Android phone, Android TV, Linux desktop, Windows desktop]
     validations:
       required: true
 
