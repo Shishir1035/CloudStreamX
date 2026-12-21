@@ -46,7 +46,7 @@ Grab the latest build from the **[Releases page](https://github.com/Shishir1035/
 |---|---|---|
 | Android (most phones) | `CloudStreamX-v<version>-arm64-v8a.apk` | Open it and allow installs from this source |
 | Android (older 32-bit) | `CloudStreamX-v<version>-armeabi-v7a.apk` | Same |
-| 🐧 Debian / Ubuntu | `cloudstream_<version>-1_amd64.deb` | `sudo apt install ./cloudstream_*.deb` (also needs `mpv`) |
+| 🐧 Debian / Ubuntu | `cloudstreamx_<version>-1_amd64.deb` | `sudo apt install ./cloudstreamx_*.deb` (also needs `mpv`) |
 | 🪟 Windows 10/11 (64-bit) | `CloudStreamX-v<version>-Setup-x64.exe` | Run the installer (per-user, no admin needed) |
 
 Every release lists SHA-256 checksums so you can verify downloads. **Note:** the Windows installer is not code-signed, so SmartScreen shows a warning; choose *More info → Run anyway*. Android APKs are signed with CloudStreamX's own key, so they can't update the official CloudStream app (and vice versa). Existing CloudStream extensions and repositories keep working.
