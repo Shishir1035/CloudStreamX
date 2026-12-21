@@ -14,20 +14,22 @@ Android `applicationId` `com.lagradost.cloudstream3`, Kotlin packages, desktop `
 `AppDirs` data dir, `.deb` package name `cloudstream`. Do not rename them without asking.
 
 ## Branches and remotes
-- Single branch: `main` (default). No `master` mirror, no long-lived branches.
+- `dev`: all work happens here. The user builds and tests locally from `dev`.
+- `main` (default): released code only. Merge `dev` into `main` (fast-forward) when ready, then tag the release on `main`.
+- No `master` mirror. Upstream syncs go on a `sync/upstream-YYYYMMDD` branch, merged into `dev` first, never straight into `main`.
 - `origin` = Shishir1035/CloudStreamX (SSH host alias `mygithub`). `upstream` = recloudstream/cloudstream, fetched with `--no-tags`.
 - Never push to `upstream`. Upstream tags are not copied into the fork.
 
 ## Syncing upstream (do this with the user, not silently)
 1. `git status` must be clean. `git fetch upstream`.
-2. Show the user what is new: `git log --oneline main..upstream/master` and `git diff --stat main...upstream/master`.
+2. Show the user what is new: `git log --oneline dev..upstream/master` and `git diff --stat dev...upstream/master`.
    **Ask which changes they want** (all, or a subset to cherry-pick). Default is a full merge.
 3. Work on a branch: `git switch -c sync/upstream-YYYYMMDD`. Full merge: `git merge upstream/master`.
    Subset: `git cherry-pick <sha>...`.
 4. Conflicts: never blindly take "theirs" or "ours". For each conflicted file read both sides, keep upstream's
    change AND the fork's change, and tell the user what you decided. If the intent is unclear, ask.
    A clean textual merge can still break things: always build (below).
-5. Build/verify, then fast-forward `main` to the sync branch, push, and delete the branch.
+5. Build/verify, then merge the sync branch into `dev`, push, and delete the branch.
 6. If upstream changed a dependency (`gradle/libs.versions.toml`), the first build needs network (no `--offline`).
 
 ### Files the fork modified in upstream code (most likely to conflict)
@@ -52,7 +54,7 @@ Always pass limits: `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx2500m -Pkotlin.com
 
 ## Releasing
 Releases are built by GitHub Actions, never by hand.
-- Tag push: `git tag vX.Y.Z && git push origin vX.Y.Z`, or Actions -> Release -> Run workflow with a version.
+- Tag on `main` only: `git tag vX.Y.Z && git push origin vX.Y.Z`, or Actions -> Release -> Run workflow with a version.
 - Builds signed APKs (arm64-v8a, armeabi-v7a), `.deb`, Windows `Setup-x64.exe`, `SHA256SUMS.txt` and publishes them.
 - Pick the next version with the user (patch for fixes/syncs, minor for features). Do not reuse tags.
 - Workflows: `release.yml` (tags + manual), `ci.yml` (manual only), `sync-upstream.yml` (manual only). They are
