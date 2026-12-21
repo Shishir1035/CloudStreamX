@@ -51,6 +51,10 @@ Grab the latest build from the **[Releases page](https://github.com/Shishir1035/
 
 Every release lists SHA-256 checksums so you can verify downloads. **Note:** the Windows installer is not code-signed, so SmartScreen shows a warning; choose *More info → Run anyway*. Android APKs are signed with CloudStreamX's own key, so they can't update the official CloudStream app (and vice versa). Existing CloudStream extensions and repositories keep working.
 
+## 🔏 Code signing policy
+
+See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for how releases are built and signed, who approves them, and our privacy statement.
+
 ## 🗺️ Roadmap
 
 - [ ] **Cross-device sync**: start a movie on your phone and resume it on your PC (watch progress, favorites and history)
