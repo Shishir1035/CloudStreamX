@@ -113,7 +113,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.lagradost.cloudstream3"
+        applicationId = "com.lagradost.cloudstreamx"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         // Fork releases pass -PappVersion / -PappVersionCode from CI; defaults are upstream's.

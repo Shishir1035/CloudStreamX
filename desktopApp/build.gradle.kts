@@ -127,7 +127,7 @@ compose.desktop {
         jvmArgs += appJvmArgs
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "CloudStream"
+            packageName = "CloudStreamX"
             packageVersion = appVersion
             modules(*runtimeModules.toTypedArray())
 
@@ -159,7 +159,7 @@ compose.desktop {
 // Uses the system tar so permissions (the launcher's execute bit) are preserved exactly.
 val storeLinuxJars by tasks.registering {
     dependsOn("createDistributable")
-    val appDir = layout.buildDirectory.dir("compose/binaries/main/app/CloudStream/lib/app").map { it.asFile }
+    val appDir = layout.buildDirectory.dir("compose/binaries/main/app/CloudStreamX/lib/app").map { it.asFile }
     notCompatibleWithConfigurationCache("rewrites jars in place")
     doLast { storeJarsIn(appDir.get()) }
 }
@@ -172,7 +172,7 @@ tasks.register<Exec>("packageLinuxTarball") {
     val src = layout.buildDirectory.dir("compose/binaries/main/app")
     environment("XZ_OPT", "-9e -T0")
     doFirst { out.get().asFile.parentFile.mkdirs() }
-    commandLine("tar", "-C", src.get().asFile.absolutePath, "-cJf", out.get().asFile.absolutePath, "CloudStream")
+    commandLine("tar", "-C", src.get().asFile.absolutePath, "-cJf", out.get().asFile.absolutePath, "CloudStreamX")
 }
 
 // ---- Windows build, cross-assembled on Linux ----
@@ -387,45 +387,45 @@ tasks.register("packageLinuxDebLite") {
     val jvmArgs = appJvmArgs.joinToString(" ")
     doLast {
         val root = File(temporaryDir, "root").also { it.deleteRecursively() }
-        val lib = File(root, "usr/lib/cloudstream/lib").also { it.mkdirs() }
+        val lib = File(root, "usr/lib/cloudstreamx/lib").also { it.mkdirs() }
         (jars.files + appJar.get()).filter { it.isFile && it.extension == "jar" }.forEach { it.copyTo(File(lib, it.name), overwrite = true) }
         storeJarsIn(lib)
-        File(root, "usr/bin/cloudstream").apply {
+        File(root, "usr/bin/cloudstreamx").apply {
             parentFile.mkdirs()
             writeText("""
                 |#!/bin/sh
-                |# CloudStream (lite): runs on the system Java 17+ (JAVA_HOME or java on PATH)
+                |# CloudStreamX (lite): runs on the system Java 17+ (JAVA_HOME or java on PATH)
                 |JAVA="java"
                 |[ -n "${'$'}JAVA_HOME" ] && JAVA="${'$'}JAVA_HOME/bin/java"
-                |exec "${'$'}JAVA" $jvmArgs -cp "/usr/lib/cloudstream/lib/*" com.lagradost.cloudstream4.MainKt "${'$'}@"
+                |exec "${'$'}JAVA" $jvmArgs -cp "/usr/lib/cloudstreamx/lib/*" com.lagradost.cloudstream4.MainKt "${'$'}@"
                 |""".trimMargin())
             setExecutable(true, false)
         }
-        icon.copyTo(File(root, "usr/share/icons/hicolor/192x192/apps/cloudstream.png").also { it.parentFile.mkdirs() }, overwrite = true)
-        File(root, "usr/share/applications/cloudstream.desktop").apply {
+        icon.copyTo(File(root, "usr/share/icons/hicolor/192x192/apps/cloudstreamx.png").also { it.parentFile.mkdirs() }, overwrite = true)
+        File(root, "usr/share/applications/cloudstreamx.desktop").apply {
             parentFile.mkdirs()
-            writeText("[Desktop Entry]\nType=Application\nName=CloudStream\nComment=Stream movies, series and anime\nExec=cloudstream\nIcon=cloudstream\nTerminal=false\nCategories=AudioVideo;Video;Player;\n")
+            writeText("[Desktop Entry]\nType=Application\nName=CloudStreamX\nComment=Stream movies, series and anime\nExec=cloudstreamx\nIcon=cloudstreamx\nTerminal=false\nCategories=AudioVideo;Video;Player;\n")
         }
         val sizeKb = root.walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1024
         File(root, "DEBIAN/control").apply {
             parentFile.mkdirs()
             writeText("""
-                |Package: cloudstream-lite
+                |Package: cloudstreamx-lite
                 |Version: $version
                 |Architecture: amd64
                 |Maintainer: cloudstream-desktop@localhost
                 |Installed-Size: $sizeKb
                 |Depends: default-jre (>= 2:1.17) | openjdk-21-jre | openjdk-17-jre, mpv
-                |Conflicts: cloudstream
-                |Replaces: cloudstream
+                |Conflicts: cloudstreamx
+                |Replaces: cloudstreamx
                 |Section: video
                 |Priority: optional
-                |Description: CloudStream desktop (uses the system Java runtime)
+                |Description: CloudStreamX desktop (uses the system Java runtime)
                 | Streams movies, series and anime through community extensions. This build relies on the
                 | distribution's Java and mpv packages instead of bundling them.
                 |""".trimMargin())
         }
-        val out = File(outDir.get().also { it.mkdirs() }, "cloudstream-lite_${version}_amd64.deb")
+        val out = File(outDir.get().also { it.mkdirs() }, "cloudstreamx-lite_${version}_amd64.deb")
         check(ProcessBuilder("dpkg-deb", "--root-owner-group", "-Zxz", "-z9", "-b", root.absolutePath, out.absolutePath).inheritIO().start().waitFor() == 0) { "dpkg-deb failed" }
         println("Built ${out.absolutePath} (${out.length() / 1024 / 1024} MB)")
     }
