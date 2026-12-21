@@ -1741,6 +1741,7 @@ class GeneratorPlayer : FullScreenPlayer() {
 
     var maxEpisodeSet: Int? = null
     var hasRequestedStamps: Boolean = false
+    private var liveResumeId: Int? = null
     private var lastRecordedPosition: Long = 0L
 
     override fun playerPositionChanged(position: Long, duration: Long) {
@@ -1766,8 +1767,14 @@ class GeneratorPlayer : FullScreenPlayer() {
         }
         lastRecordedPosition = position
 
-        // Don't save livestream data
-        if ((currentMeta as? ResultEpisode)?.tvType?.isLiveStream() == true) return
+        // Live streams have no position to save, but remember the channel so "resume on start" can reopen it
+        (currentMeta as? ResultEpisode)?.takeIf { it.tvType.isLiveStream() }?.let { live ->
+            if (liveResumeId != live.id) {
+                liveResumeId = live.id
+                DataStoreHelper.setLastWatched(live.parentId, live.id, live.episode, live.season)
+            }
+            return
+        }
 
         // Don't save NSFW data
         if ((currentMeta as? ResultEpisode)?.tvType == TvType.NSFW) return
