@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.utils
 
 import android.app.Activity
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.NameNotFoundException
@@ -16,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.CommonActivity.showToast
 import com.lagradost.cloudstream3.MainActivity.Companion.deleteFileOnExit
+import com.lagradost.cloudstream3.ui.settings.GithubReleases
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mvvm.logError
@@ -37,9 +39,13 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
 
+/** Releases ship one APK per ABI: pick the one matching the device's most preferred ABI, else the first. */
+internal fun <T> List<T>.pickForDeviceAbi(name: (T) -> String): T? =
+    Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi -> firstOrNull { name(it).contains(abi) } } ?: firstOrNull()
+
 object InAppUpdater {
-    private const val GITHUB_USER_NAME = "recloudstream"
-    private const val GITHUB_REPO = "cloudstream"
+    private const val GITHUB_USER_NAME = GithubReleases.APK_USERNAME
+    private const val GITHUB_REPO = GithubReleases.APK_REPOSITORY
 
     private const val PRERELEASE_PACKAGE_NAME = "com.lagradost.cloudstream3.prerelease"
     private const val LOG_TAG = "InAppUpdater"
@@ -104,47 +110,30 @@ object InAppUpdater {
             app.get(url, headers = headers).text
         ).toList()
 
-        val versionRegex = Regex("""(.*?((\d+)\.(\d+)\.(\d+))\.apk)""")
-        val versionRegexLocal = Regex("""(.*?((\d+)\.(\d+)\.(\d+)).*)""")
-        val foundList = response.filter { rel ->
-            !rel.prerelease
-        }.sortedWith(compareBy { release ->
-            release.assets.firstOrNull { it.contentType == "application/vnd.android.package-archive" }?.name?.let { it1 ->
-                versionRegex.find(it1)?.groupValues?.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                }
+        // Releases are tagged vMAJOR.MINOR.PATCH; the newest stable one wins
+        val versionRegex = Regex("""(\d+)\.(\d+)\.(\d+)""")
+        fun versionCode(version: String?): Int? =
+            version?.let { versionRegex.find(it)?.groupValues }?.let {
+                it[1].toInt() * 100_000_000 + it[2].toInt() * 10_000 + it[3].toInt()
             }
-        }).toList()
 
-        val found = foundList.lastOrNull()
-        val foundAsset = found?.assets?.getOrNull(0)
-        val foundVersion = foundAsset?.name?.let { versionRegex.find(it) }
+        val found = response.filter { !it.prerelease }.maxByOrNull { versionCode(it.tagName) ?: -1 }
+        val foundCode = versionCode(found?.tagName)
+        val foundAsset = found?.assets
+            ?.filter { it.contentType == GithubReleases.APK_CONTENT_TYPE }
+            ?.pickForDeviceAbi { it.name }
 
-        if (foundVersion == null) {
+        if (found == null || foundCode == null || foundAsset == null) {
             return Update(false, null, null, null, null)
         }
 
-        val currentVersion = packageName?.let {
-            packageManager.getPackageInfo(it, 0)
-        }
-
-        val shouldUpdate = if (foundAsset.browserDownloadUrl.isBlank()) {
-            false
-        } else {
-            currentVersion?.versionName?.let { versionName ->
-                versionRegexLocal.find(versionName)?.groupValues?.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                }
-            }?.compareTo(
-                foundVersion.groupValues.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                })!! < 0
-        }
+        val currentCode = versionCode(packageManager.getPackageInfo(packageName, 0).versionName)
+        val shouldUpdate = foundAsset.browserDownloadUrl.isNotBlank() && currentCode != null && currentCode < foundCode
 
         return Update(
             shouldUpdate,
             foundAsset.browserDownloadUrl,
-            foundVersion.groupValues[2],
+            found.tagName.removePrefix("v"),
             found.body,
             found.nodeId
         )

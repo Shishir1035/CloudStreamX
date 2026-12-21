@@ -2,6 +2,7 @@ package com.lagradost.cloudstream3.ui.settings
 
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.utils.pickForDeviceAbi
 import com.lagradost.cloudstream4.viewmodels.GithubFile
 import com.lagradost.cloudstream4.viewmodels.GithubRepository
 import kotlinx.serialization.SerialName
@@ -42,8 +43,8 @@ object GithubReleases : GithubRepository {
         @JsonProperty("object") @SerialName("object") val githubObject: GithubObject,
     )
 
-    const val APK_USERNAME = "recloudstream"
-    const val APK_REPOSITORY = "cloudstream"
+    const val APK_USERNAME = "Shishir1035"
+    const val APK_REPOSITORY = "CloudStreamX"
     const val APK_PRERELEASE = "pre-release"
     const val APK_CONTENT_TYPE = "application/vnd.android.package-archive"
 
@@ -86,9 +87,10 @@ object GithubReleases : GithubRepository {
         ).parsed<GithubRelease>()
 
         // Find the first correct asset, given that we might have other binaries we release in the same version
-        val foundAsset = latestRelease.assets.firstOrNull { asset ->
-            asset.contentType == contentType
-        }
+        // One APK per ABI: take the one that matches this device
+        val foundAsset = latestRelease.assets
+            .filter { asset -> asset.contentType == contentType }
+            .pickForDeviceAbi { it.name }
 
         if (foundAsset == null) {
             throw FileNotFoundException()
@@ -97,7 +99,8 @@ object GithubReleases : GithubRepository {
         return GithubFile(
             digest = foundAsset.digest,
             downloadUrl = foundAsset.browserDownloadUrl,
-            displayName = foundAsset.name.substringBeforeLast("."),
+            // The version, compared against the installed versionName ("v1.0.0" -> "1.0.0")
+            displayName = latestRelease.tagName.removePrefix("v"),
             changeLog = latestRelease.body,
             tagName = latestRelease.tagName,
             nodeId = latestRelease.nodeId
